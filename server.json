@@ -1,23 +1,23 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.voxell/forge",
-  "description": "MCP server for Forge, Voxell's hosted text-embedding API. Tools: embed and list_models.",
+  "description": "MCP server for Forge, Voxell's embedding API. Voxell's Ingot-8B-R3 ranks #1 for English on MTEB.",
   "repository": {
     "url": "https://github.com/VoxellInc/forge-mcp",
     "source": "github"
   },
-  "version": "0.1.5",
+  "version": "0.1.6",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@voxell/forge-mcp",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
-          "description": "Your Forge API key — create one at https://dash.voxell.ai (free tokens to start, no card).",
+          "description": "Your Forge API key — create one at https://dash.voxell.ai (turbo is free forever, no card).",
           "isRequired": true,
           "format": "string",
           "isSecret": true,

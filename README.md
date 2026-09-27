@@ -29,13 +29,14 @@ block — see [Use it](#use-it) below.
 
 ## Why Forge
 
-- **Quality you can dial.** Forge runs the Qwen3-Embedding family; `ultra` is the 8B — ~75+
-  average task score on MTEB, currently #4 on MTEB (English), and the top *usable* model (the
-  three ranked above it are research-only). `turbo` (0.6B) is the fast/cheap default. Pick your
-  quality/cost point.
+- **Quality you can dial.** Three tiers: `turbo` (1024d, fast, the default), `pro` (2560d) and
+  `ultra` (4096d, highest quality). Pick your point on the quality and cost curve.
+- **Benchmark-leading.** Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard
+  (English v2), with a 75.98 mean task score across 41 tasks: the top usable English embedding
+  model. See the [model card](https://huggingface.co/JCorners/Ingot-8B-R3).
 - **Matryoshka (MRL).** Set `dim` to truncate (re-normalized) for ~4× smaller, cheaper vectors.
 - **Low latency** (Go + CUDA engine), **zero-trust** (per-key auth; mTLS available), and **free to
-  start** (10M tokens, no card — [dash.voxell.ai](https://dash.voxell.ai); more at
+  start** (`turbo` is free forever, no card: [dash.voxell.ai](https://dash.voxell.ai); more at
   [voxell.ai/forge](https://voxell.ai/forge)).
 
 ## What you can do with it
@@ -120,10 +121,10 @@ Your OpenAI model names map to a **matching-dimension** Forge tier (`text-embedd
 unchanged. Or address Forge tiers directly — `turbo` | `pro` | `ultra`. Also supports `dimensions`
 (Matryoshka, re-normalized) and `encoding_format: "base64"`.
 
-**It's an upgrade on every path.** Forge's *smallest* tier (`turbo`, Qwen3-Embedding-0.6B)
-outranks OpenAI's *largest* embedding model (`text-embedding-3-large`) on MTEB — so there's no
-drop-in that lands worse. `ultra` (Qwen3-Embedding-8B, ~75+ average task score, #4 on MTEB English)
-is a different league.
+**It's an upgrade on every path.** Forge's *smallest* tier (`turbo`) outranks OpenAI's
+*largest* embedding model (`text-embedding-3-large`) on MTEB, so there's no drop-in that lands
+worse. And Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard: a different
+league.
 
 **Why re-embedding onto Forge is worth it.** Embedding is a one-way door: whatever an encoder
 discards at write time is gone — no reranker, longer prompt, or bigger LLM downstream reconstructs
