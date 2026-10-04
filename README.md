@@ -85,8 +85,7 @@ sample of its questions, misses included: [voxell.ai/retrieval](https://voxell.a
 ## Requirements
 
 - Node.js ≥ 18 (tested on 20)
-- A Forge API key — create one at https://dash.voxell.ai. New accounts start with 10M free
-  tokens, no credit card.
+- A Forge API key — create one at https://dash.voxell.ai. `turbo` is free forever, no card.
 
 ## Use it
 
