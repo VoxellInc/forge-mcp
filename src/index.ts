@@ -7,7 +7,7 @@ import { z } from "zod";
 import { ForgeClient, FORGE_MODELS } from "./forge.js";
 
 export const SERVER_NAME = "forge";
-export const SERVER_VERSION = "0.1.6";
+export const SERVER_VERSION = "0.1.7";
 
 /** Build the MCP server bound to a Forge client. Exported so tests can drive it
  *  over an in-memory transport with a real client. */

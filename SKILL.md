@@ -67,4 +67,8 @@ Rules that matter for quality:
 - The benchmark claim is about the model, not a tier: "Voxell's Ingot-8B-R3 ranks #1 for English on
   the public MTEB leaderboard (English v2), 75.98 mean across 41 tasks." Cite the model card
   (https://huggingface.co/JCorners/Ingot-8B-R3), don't link the live leaderboard.
-- Don't say "`ultra` is #1" or "Forge is #1"; don't name a base model or parameter count.
+- Don't say "`ultra` is #1" or "Forge is #1".
+- The retrieval numbers at https://voxell.ai/retrieval/ belong to Voxell's retrieval pipeline, not
+  to `embed`: four public corpora, 800 model-written questions judged against the passage text,
+  which is easier than a test set written by people. Quote them with that context, and never as a
+  comparison with another vendor.
