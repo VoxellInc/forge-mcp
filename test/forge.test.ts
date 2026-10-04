@@ -51,29 +51,37 @@ test("buildEmbedBody: accepts `texts` as well as `input`", () => {
 });
 
 test("parseEmbedResponse: valid response", () => {
-  const r = parseEmbedResponse({
-    embeddings: [[0.1, 0.2]],
-    tokens: 5,
-    model: "turbo",
-    dim: 2,
-    latency_ms: 10,
-  });
+  const r = parseEmbedResponse(
+    {
+      embeddings: [[0.1, 0.2]],
+      tokens: 5,
+      model: "turbo",
+      dim: 2,
+      latency_ms: 10,
+    },
+    "turbo",
+  );
   assert.equal(r.embeddings.length, 1);
   assert.equal(r.dim, 2);
   assert.equal(r.tokens, 5);
   assert.equal(r.model, "turbo");
 });
 
+test("parseEmbedResponse: reports the requested tier as the model", () => {
+  const r = parseEmbedResponse({ embeddings: [[0.1, 0.2]], model: "something-else" }, "pro");
+  assert.equal(r.model, "pro");
+});
+
 test("parseEmbedResponse: missing embeddings throws", () => {
-  assert.throws(() => parseEmbedResponse({ tokens: 1 }));
+  assert.throws(() => parseEmbedResponse({ tokens: 1 }, "turbo"));
 });
 
 test("parseEmbedResponse: empty embeddings throws", () => {
-  assert.throws(() => parseEmbedResponse({ embeddings: [] }));
+  assert.throws(() => parseEmbedResponse({ embeddings: [] }, "turbo"));
 });
 
 test("parseEmbedResponse: infers dim from vector length when absent", () => {
-  assert.equal(parseEmbedResponse({ embeddings: [[1, 2, 3]] }).dim, 3);
+  assert.equal(parseEmbedResponse({ embeddings: [[1, 2, 3]] }, "turbo").dim, 3);
 });
 
 test("ForgeClient.embed throws ForgeError(401) when no API key is set (deferred auth)", async () => {

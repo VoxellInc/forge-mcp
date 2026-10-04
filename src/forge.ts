@@ -78,8 +78,9 @@ export function buildEmbedBody(args: EmbedArgs): EmbedBody {
   return body;
 }
 
-/** Validate + normalize the API response. Throws if embeddings are missing/malformed. */
-export function parseEmbedResponse(raw: unknown): EmbedResponse {
+/** Validate + normalize the API response. `model` is the tier the caller asked for, and is
+ *  what the result reports. Throws if embeddings are missing/malformed. */
+export function parseEmbedResponse(raw: unknown, model: string): EmbedResponse {
   if (!raw || typeof raw !== "object") throw new Error("invalid Forge response: not an object");
   const r = raw as Record<string, unknown>;
   const e = r.embeddings;
@@ -90,7 +91,7 @@ export function parseEmbedResponse(raw: unknown): EmbedResponse {
   return {
     embeddings,
     tokens: typeof r.tokens === "number" ? r.tokens : 0,
-    model: typeof r.model === "string" ? r.model : "",
+    model,
     dim: typeof r.dim === "number" ? r.dim : embeddings[0].length,
     latency_ms: typeof r.latency_ms === "number" ? r.latency_ms : 0,
   };
@@ -138,6 +139,6 @@ export class ForgeClient {
       }
       throw new ForgeError(`Forge API error ${res.status}: ${msg}`, res.status);
     }
-    return parseEmbedResponse(await res.json());
+    return parseEmbedResponse(await res.json(), body.model);
   }
 }

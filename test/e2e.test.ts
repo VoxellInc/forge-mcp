@@ -91,7 +91,8 @@ test("live: full MCP round-trip (protocol + real Forge embed)", { skip: liveSkip
   const res = (await client.callTool({
     name: "embed",
     arguments: { input: "mcp roundtrip", model: "turbo" },
-  })) as { structuredContent: { dim: number; count: number; embeddings: number[][] } };
+  })) as { structuredContent: { model: string; dim: number; count: number; embeddings: number[][] } };
+  assert.equal(res.structuredContent.model, "turbo");
   assert.equal(res.structuredContent.count, 1);
   assert.equal(res.structuredContent.dim, 1024);
   assert.equal(res.structuredContent.embeddings[0].length, 1024);
