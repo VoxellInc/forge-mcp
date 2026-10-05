@@ -1,7 +1,7 @@
 {
   "name": "@voxell/forge-mcp",
   "version": "0.1.7",
-  "description": "MCP server for Forge, Voxell's hosted text-embedding API (turbo, pro, ultra tiers). Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard. Voxell's own retrieval pipeline, built on Forge and separate from this server, is measured on four public corpora (980,885 passages): on 800 model-written questions, which are easier than a human test set, the first result answers the question for 85%. embed + list_models for semantic search and RAG.",
+  "description": "MCP server for Forge, Voxell's hosted text-embedding API (turbo, pro, ultra tiers). Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard. Voxell's own retrieval pipeline, built on Forge and separate from this server, is measured on four public corpora (980,885 passages): on 800 model-written questions, which are easier than a human test set, the first result answers the question for 83%. embed + list_models for semantic search and RAG.",
   "mcpName": "ai.voxell/forge",
   "type": "module",
   "bin": {

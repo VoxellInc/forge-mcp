@@ -36,7 +36,7 @@ block — see [Use it](#use-it) below.
   model. See the [model card](https://huggingface.co/JCorners/Ingot-8B-R3).
 - **Measured on public documents.** Voxell's retrieval pipeline, built on Forge, is measured on
   four public corpora (7,817 documents, 980,885 passages). On 800 model-written questions, which
-  are easier than a test set written by people, the first result answers the question for 85%.
+  are easier than a test set written by people, the first result answers the question for 83%.
   Method and limits: [Measured retrieval](#measured-retrieval).
 - **Matryoshka (MRL).** Set `dim` to truncate (re-normalized) for ~4× smaller, cheaper vectors.
 - **Low latency** (Go + CUDA engine), **zero-trust** (per-key auth; mTLS available), and **free to
@@ -49,15 +49,15 @@ This server returns vectors only. Voxell also runs a retrieval pipeline built on
 publishes what it measures on documents anyone can read.
 
 Four public corpora, 7,817 documents and 980,885 passages in total, 800 questions (200 per
-corpus), measured 2026-10-02:
+corpus), measured 2026-10-05:
 
 | corpus | documents | first result answers the question | one of the top three answers it |
 |--------|-----------|-----------------------------------|---------------------------------|
 | SEC filings | 2,010 | 91% | 95% |
-| USPTO patents | 4,008 | 86.5% | 92% |
-| NASA technical reports | 1,210 | 72% | 80% |
-| arXiv technical papers | 589 | 92% | 98% |
-| all four | 7,817 | 85% | 91% |
+| USPTO patents | 4,008 | 86.5% | 91.5% |
+| NASA technical reports | 1,210 | 67% | 78% |
+| arXiv technical papers | 589 | 86.5% | 96% |
+| all four | 7,817 | 83% | 90% |
 
 The right document is in the top ten for 95% of the questions.
 
