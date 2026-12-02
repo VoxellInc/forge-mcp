@@ -1,95 +1,56 @@
 # @voxell/forge-mcp
 
-An MCP server for **Forge** — Voxell's hosted text-embedding API. It exposes Forge to any
-MCP client (Claude, Cursor, Cline, Windsurf, VS Code, …) as two tools:
+[![VoxellInc/forge-mcp MCP server](https://glama.ai/mcp/servers/VoxellInc/forge-mcp/badges/score.svg)](https://glama.ai/mcp/servers/VoxellInc/forge-mcp)
+[![Voxell Forge MCP connector](https://glama.ai/mcp/connectors/ai.voxell/forge/badges/score.svg)](https://glama.ai/mcp/connectors/ai.voxell/forge)
+[![npm version](https://img.shields.io/npm/v/@voxell/forge-mcp)](https://www.npmjs.com/package/@voxell/forge-mcp)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.voxell%2Fforge-0d6b4a)](https://registry.modelcontextprotocol.io)
 
-- **`embed`** — turn text into vectors
-- **`list_models`** — list available models and their dimensions
+Model Context Protocol (MCP) server for **[Voxell Forge](https://voxell.ai/forge/)** (`v0.2.0`): cited document answers, cross-document contradiction X-Ray audits, side-by-side retrieval bake-offs, keyless public Spaces, and OpenAI-compatible `Turbo` and `Pro` vector embeddings.
 
-You bring a Forge API key. The server is stateless, and **Voxell does not store the text you
-send or the vectors it returns** — only usage metadata (token counts) is recorded, for billing.
-It does embeddings only — no storage, no search, no RAG. Those are different products.
+Works immediately with **zero API key** (`npx -y @voxell/forge-mcp` or Remote Streamable HTTP at `https://api.voxell.ai/mcp/try`). Add a free `FORGE_API_KEY` from [dash.voxell.ai/keys](https://dash.voxell.ai/keys) to query private corpora and generate `Turbo` (`1024d`, `$0` forever, no card) or `Pro` (`2560d` Matryoshka, `$0.25/1M` tokens) embeddings.
 
-## Quick install
+## Zero-Install Remote HTTP MCP (Recommended)
 
-One-click install in your editor (then replace `your-key-here` with a real key from
-[dash.voxell.ai](https://dash.voxell.ai)):
-
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=forge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2b3hlbGwvZm9yZ2UtbWNwIl0sImVudiI6eyJGT1JHRV9BUElfS0VZIjoieW91ci1rZXktaGVyZSJ9fQ==)
-[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22forge%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40voxell%2Fforge-mcp%22%5D%2C%22env%22%3A%7B%22FORGE_API_KEY%22%3A%22your-key-here%22%7D%7D)
-
-**Claude Code** — one command:
+Modern Streamable HTTP MCP clients connect directly to Voxell Forge without installing a local package:
 
 ```bash
+# Keyless Agent Trial (contradiction X-Ray audits & retrieval bake-offs, zero signup)
+claude mcp add --transport http forge-try https://api.voxell.ai/mcp/try
+
+# Keyless Public Knowledge Space (NASA Technical Reports, zero API key)
+claude mcp add --transport http forge-nasa https://api.voxell.ai/s/nasa_technical_reports/mcp
+
+# Authenticated Private Corpora & Spaces
+claude mcp add --transport http forge https://api.voxell.ai/mcp \
+  --header "Authorization: Bearer $FORGE_API_KEY"
+```
+
+### Cursor / Windsurf / VS Code (`mcp.json` Remote HTTP)
+
+```json
+{
+  "mcpServers": {
+    "voxell-forge-try": {
+      "url": "https://api.voxell.ai/mcp/try"
+    }
+  }
+}
+```
+
+## Stdio Quickstart (`npx -y @voxell/forge-mcp`)
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](cursor://anysphere.cursor-deeplink/mcp/install?name=forge&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIkB2b3hlbGwvZm9yZ2UtbWNwIl19)
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](vscode:mcp/install?%7B%22name%22%3A%22forge%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22%40voxell%2Fforge-mcp%22%5D%7D)
+
+```bash
+# Claude Code (keyless X-Ray, bake-offs, and public Spaces out of the box)
+claude mcp add forge -- npx -y @voxell/forge-mcp
+
+# Claude Code (with FORGE_API_KEY for private corpora and Turbo/Pro embeddings)
 claude mcp add forge -e FORGE_API_KEY=your-key-here -- npx -y @voxell/forge-mcp
 ```
 
-Any other client (Claude Desktop, Cline, Windsurf, Zed, …) uses the standard `mcpServers`
-block — see [Use it](#use-it) below.
-
-## Why Forge
-
-- **Quality you can dial.** Three tiers: `turbo` (1024d, fast, the default), `pro` (2560d) and
-  `ultra` (4096d, highest quality). Pick your point on the quality and cost curve.
-- **Benchmark-leading.** Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard
-  (English v2), with a 75.98 mean task score across 41 tasks: the top usable English embedding
-  model. See the [model card](https://huggingface.co/JCorners/Ingot-8B-R3).
-- **Measured on public documents.** Voxell's retrieval pipeline, built on Forge, is measured on
-  four public corpora (7,817 documents, 980,885 passages). On 800 model-written questions, which
-  are easier than a test set written by people, the first result answers the question for 83%.
-  Method and limits: [Measured retrieval](#measured-retrieval).
-- **Matryoshka (MRL).** Set `dim` to truncate (re-normalized) for ~4× smaller, cheaper vectors.
-- **Low latency** (Go + CUDA engine), **zero-trust** (per-key auth; mTLS available), and **free to
-  start** (`turbo` is free forever, no card: [dash.voxell.ai](https://dash.voxell.ai); more at
-  [voxell.ai/forge](https://voxell.ai/forge)).
-
-## Measured retrieval
-
-This server returns vectors only. Voxell also runs a retrieval pipeline built on Forge, and
-publishes what it measures on documents anyone can read.
-
-Four public corpora, 7,817 documents and 980,885 passages in total, 800 questions (200 per
-corpus), measured 2026-10-05:
-
-| corpus | documents | first result answers the question | one of the top three answers it |
-|--------|-----------|-----------------------------------|---------------------------------|
-| SEC filings | 2,010 | 91% | 95% |
-| USPTO patents | 4,008 | 86.5% | 91.5% |
-| NASA technical reports | 1,210 | 67% | 78% |
-| arXiv technical papers | 589 | 86.5% | 96% |
-| all four | 7,817 | 83% | 90% |
-
-The right document is in the top ten for 95% of the questions.
-
-Read these numbers for what they are. The questions were written by a model from the documents
-and judged against the passage text, which is easier than a test set written by people. The
-numbers describe what this pipeline does on these corpora. They are not a comparison with any
-other vendor, and they are not what the `embed` tool does on its own: the pipeline adds the steps
-the receipts list, such as a cross-encoder reranker, a one-line document identity in every
-passage, and routing to the documents a question names. Each receipt is published with a fixed
-sample of its questions, misses included: [voxell.ai/retrieval](https://voxell.ai/retrieval/).
-
-## What you can do with it
-
-- **Add semantic search** — embed your documents with `input_type: "document"` and each query
-  with `input_type: "query"`, then rank by cosine similarity.
-- **Build RAG** — embed a knowledge base, store the vectors, and retrieve the closest chunks to
-  ground an LLM.
-- **Find similar or duplicate text** — embed two texts and compare their vectors.
-- **Cluster or classify** — embed a batch, then cluster or train a classifier on the vectors.
-- **Shrink vector storage** — set `dim` to truncate (Matryoshka) and trade a little accuracy
-  for smaller, cheaper vectors.
-- **Straight from your editor** — ask your AI agent (Cursor, Claude, …) to embed a snippet, a
-  batch, or a file via the `embed` tool — no separate script.
-
-## Requirements
-
-- Node.js ≥ 18 (tested on 20)
-- A Forge API key — create one at https://dash.voxell.ai. `turbo` is free forever, no card.
-
-## Use it
-
-Most MCP clients run it on demand with `npx`. Add this to your client's MCP config:
+Standard `mcpServers` JSON config for Claude Desktop, Cursor, Cline, Windsurf, and Zed:
 
 ```json
 {
@@ -97,69 +58,52 @@ Most MCP clients run it on demand with `npx`. Add this to your client's MCP conf
     "forge": {
       "command": "npx",
       "args": ["-y", "@voxell/forge-mcp"],
-      "env": { "FORGE_API_KEY": "your-key-here" }
+      "env": {
+        "FORGE_API_KEY": "optional-key-from-dash.voxell.ai"
+      }
     }
   }
 }
 ```
 
-(Cursor, Claude Desktop, Cline, Windsurf, and VS Code all use this `mcpServers` shape.)
+## 6 MCP Tools Provided
 
-## Tools
+| Tool | Auth | Description |
+|------|------|-------------|
+| `forge_xray_audit` | Keyless | Calls `POST https://api.voxell.ai/api/v1/agent/xray` to audit up to 10 documents or public HTTPS URLs for cross-document contradictions, RAG readiness score, Aggarwal GEO citation density, and Token Firewall deflation. Returns top findings plus a 24h `claim_url`. |
+| `forge_bakeoff_compare` | Keyless | Calls `POST https://api.voxell.ai/api/v1/agent/bakeoff` to run side-by-side vanilla unconditioned cosine vs Voxell Forge conditioned (`C_corpus`) + Play 1 AMQ + `0.8849` neural reranking + Context Firewall span pruning. |
+| `search_verified_docs` | Keyless or `FORGE_API_KEY` | Searches verified passages with exact source citations. Queries private `corpus` when `FORGE_API_KEY` is set, or queries any public Space via `https://api.voxell.ai/s/{space}/mcp` (defaults to `nasa_technical_reports` when keyless). |
+| `ask_cited_answer` | Keyless or `FORGE_API_KEY` | Synthesizes a grounded answer with numbered inline citations strictly from verified passages in a private `corpus` or keyless public `space`. |
+| `embed` | `FORGE_API_KEY` | Generates L2-normalized embeddings with `turbo` (`1024d`, `$0` forever, default) or `pro` (`2560d`, `$0.25/1M` tokens, Matryoshka `256..2560`). |
+| `list_models_and_spaces` | Keyless | Lists active `turbo` and `pro` embedding models, `max` two-stage neural reranking (`0.8849 nDCG@10`, `75.93% Strict@1`), Coherence conflict detection (`GET /v1/answers/{corpus}/conflicts`), and keyless public Spaces (`voxell_forge_docs`, `nasa_technical_reports`, `sec_edgar`, `uspto_patents`, `arxiv_papers`). |
 
-### `embed`
+When a metered call reaches monthly plan allowance (`HTTP 402`), `@voxell/forge-mcp` fails closed with zero surprise overages and surfaces the structured `claim_url` and `checkout_url` in both tool text and `structuredContent`.
 
-| arg | type | default | notes |
-|-----|------|---------|-------|
-| `input` | string or string[] | — | text(s) to embed (required) |
-| `model` | string | `turbo` | `turbo` (1024-d), `pro` (2560-d), `ultra` (4096-d) |
-| `dim` | number | model default | truncate to N dimensions (Matryoshka) — works on every model |
-| `input_type` | `"query"` \| `"document"` | `document` | use `query` for search queries |
+## Measured Retrieval, Embeddings & Sovereign VPC
 
-Returns the vectors plus the model, dimension, and token count.
+- **Two-Stage Neural Reranking (`Max`):** `0.8849 nDCG@10` and `75.93% Strict@1` with `C_corpus` zero-LLM ingest dialect conditioning (`99.04% Recall@20` on `Pro` `2560d`).
+- **Coherence Contradiction Holds:** Pre-query cross-document contradiction detection via `GET /v1/answers/{corpus}/conflicts` and keyless `forge_xray_audit`.
+- **Research Model Provenance:** Voxell's `Ingot-8B-R3` ranks #1 for English on the public MTEB English v2 leaderboard (`75.98` mean across 41 tasks; see the [model card](https://huggingface.co/JCorners/Ingot-8B-R3) and [public retrieval receipts](https://voxell.ai/retrieval/)).
+- **OpenAI-Compatible Embeddings:** Point any OpenAI SDK at `https://api.voxell.ai/v1` with `turbo` (`1024d`, `$0` forever) or `pro` (`2560d` Matryoshka `256..2560`, `$0.25/1M` tokens).
+- **Forge Local Sovereign VPC:** Deploys inside your AWS VPC on a single 24 GB GPU (`< 14 GB` VRAM footprint on `g6.xlarge` L4 or `g5.xlarge` A10G) with zero data egress and unmetered queries.
 
-Default is `turbo` — the one you probably want. `pro`/`ultra` trade size and speed for more
-dimensions.
+## Environment Variables
 
-### `list_models`
+| Variable | Required | Default | Notes |
+|----------|----------|---------|-------|
+| `FORGE_API_KEY` | Optional | empty | Required only for private `corpus` queries and `embed`. Create a free key at [dash.voxell.ai/keys](https://dash.voxell.ai/keys). |
+| `FORGE_BASE_URL` | Optional | `https://api.voxell.ai` | Override for `Forge Local` sovereign VPC appliances (also reads `FORGE_API_URL`). |
 
-Lists the available models and their dimensions.
+## Documentation, Benchmarks & Comparisons
 
-## Configuration
-
-| env | required | default |
-|-----|----------|---------|
-| `FORGE_API_KEY` | yes | — |
-| `FORGE_BASE_URL` | no | `https://api.voxell.ai` |
-
-## Beyond MCP: OpenAI-compatible API
-
-Forge speaks the **OpenAI embeddings API**. Point any OpenAI client at Forge — **no code change**,
-and your existing vector dimensions are preserved:
-
-```python
-from openai import OpenAI
-
-client = OpenAI(base_url="https://api.voxell.ai/v1", api_key="your-forge-key")
-# the exact call you already make — now on a higher-ranked engine:
-client.embeddings.create(model="text-embedding-3-large", input=["hello world"])  # -> 3072-d
-```
-
-Your OpenAI model names map to a **matching-dimension** Forge tier (`text-embedding-3-small`/
-`ada-002` → 1536-d, `text-embedding-3-large` → 3072-d), so existing vector stores slot in
-unchanged. Or address Forge tiers directly — `turbo` | `pro` | `ultra`. Also supports `dimensions`
-(Matryoshka, re-normalized) and `encoding_format: "base64"`.
-
-**It's an upgrade on every path.** Forge's *smallest* tier (`turbo`) outranks OpenAI's
-*largest* embedding model (`text-embedding-3-large`) on MTEB, so there's no drop-in that lands
-worse. And Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard: a different
-league.
-
-**Why re-embedding onto Forge is worth it.** Embedding is a one-way door: whatever an encoder
-discards at write time is gone — no reranker, longer prompt, or bigger LLM downstream reconstructs
-what the vectors never captured. The model you embed with sets the ceiling on everything above it.
-Re-embed once onto a higher-ranked engine and that ceiling rises — permanently.
+- **Voxell Forge Platform Overview:** [https://voxell.ai/forge/](https://voxell.ai/forge/)
+- **Pricing & Forge Local Sovereign VPC:** [https://voxell.ai/pricing/](https://voxell.ai/pricing/)
+- **LLM Technical Authority Map (`/llms.txt`):** [https://voxell.ai/llms.txt](https://voxell.ai/llms.txt)
+- **Zero-Install Remote HTTP MCP Sandbox:** [https://api.voxell.ai/mcp/try](https://api.voxell.ai/mcp/try)
+- **MCP Server for Private Engineering Docs:** [https://voxell.ai/compare/mcp-server-for-private-engineering-docs/](https://voxell.ai/compare/mcp-server-for-private-engineering-docs/)
+- **Migrate from OpenAI `text-embedding-3-large`:** [https://voxell.ai/compare/migrate-from-openai-text-embedding-3-large/](https://voxell.ai/compare/migrate-from-openai-text-embedding-3-large/)
+- **Vertex AI Search vs Forge Sovereign VPC:** [https://voxell.ai/compare/vertex-ai-search-vs-forge-vpc/](https://voxell.ai/compare/vertex-ai-search-vs-forge-vpc/)
 
 ## License
 
-MIT © Voxell, Inc.
+MIT (c) Voxell, Inc.

@@ -1,16 +1,14 @@
 name: publish
 
-# Publishes @voxell/forge-mcp to npm via Trusted Publishing (OIDC) — no token/secret.
-# Fires when a GitHub Release is published. Requires the npm Trusted Publisher to be
-# configured first (npmjs.com → package → Settings → Trusted Publisher), which in turn
-# requires the package to already exist (one-time bootstrap publish).
+# Publishes @voxell/forge-mcp to npm via Trusted Publishing (OIDC) without static tokens.
+# Fires when a GitHub Release is published or triggered manually via workflow_dispatch.
 on:
   release:
     types: [published]
   workflow_dispatch:
 
 permissions:
-  id-token: write   # OIDC token for trusted publishing
+  id-token: write
   contents: read
 
 jobs:
@@ -20,9 +18,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'            # >= 22.14 required for trusted publishing
+          node-version: '22'
           registry-url: 'https://registry.npmjs.org'
-      - run: npm install -g npm@latest   # trusted publishing needs npm >= 11.5.1
+      - run: npm install -g npm@latest
       - run: npm ci
       - run: npm test
-      - run: npm publish --provenance
+      - run: npm publish --access public --provenance

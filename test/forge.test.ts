@@ -1,93 +1,107 @@
-// Pure-logic unit tests — no network. Exercise the request/response helpers directly.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTexts, buildEmbedBody, parseEmbedResponse, ForgeClient, ForgeError } from "../src/forge.js";
+import {
+  FORGE_MODELS,
+  ForgeClient,
+  ForgeError,
+  buildEmbedBody,
+  buildPublicSpaces,
+  normalizeAgentDocuments,
+  normalizeTexts,
+  parseEmbedResponse,
+  resolveSpaceSlug,
+  validateCorpusId,
+} from "../src/forge.js";
 
-test("normalizeTexts: string → single-element array", () => {
-  assert.deepEqual(normalizeTexts("hello"), ["hello"]);
-});
-
-test("normalizeTexts: array passes through", () => {
-  assert.deepEqual(normalizeTexts(["a", "b"]), ["a", "b"]);
-});
-
-test("normalizeTexts: empty string throws", () => {
-  assert.throws(() => normalizeTexts(""));
-});
-
-test("normalizeTexts: empty array throws", () => {
-  assert.throws(() => normalizeTexts([]));
-});
-
-test("normalizeTexts: non-string throws", () => {
-  assert.throws(() => normalizeTexts(123 as unknown));
-});
-
-test("normalizeTexts: array containing a non-string throws", () => {
-  assert.throws(() => normalizeTexts(["ok", 5 as unknown as string]));
-});
-
-test("buildEmbedBody: defaults model=turbo, input_type=document, no dim", () => {
-  const b = buildEmbedBody({ input: "x" });
-  assert.equal(b.model, "turbo");
-  assert.equal(b.input_type, "document");
-  assert.deepEqual(b.texts, ["x"]);
-  assert.equal(b.dim, undefined);
-});
-
-test("buildEmbedBody: passes model, dim, input_type", () => {
-  const b = buildEmbedBody({ input: ["q"], model: "pro", dim: 512, input_type: "query" });
-  assert.equal(b.model, "pro");
-  assert.equal(b.dim, 512);
-  assert.equal(b.input_type, "query");
-});
-
-test("buildEmbedBody: dim<=0 is dropped (uses model default)", () => {
-  assert.equal(buildEmbedBody({ input: "x", dim: 0 }).dim, undefined);
-});
-
-test("buildEmbedBody: accepts `texts` as well as `input`", () => {
-  assert.deepEqual(buildEmbedBody({ texts: ["a", "b"] }).texts, ["a", "b"]);
-});
-
-test("parseEmbedResponse: valid response", () => {
-  const r = parseEmbedResponse(
-    {
-      embeddings: [[0.1, 0.2]],
-      tokens: 5,
-      model: "turbo",
-      dim: 2,
-      latency_ms: 10,
-    },
-    "turbo",
+test("FORGE_MODELS advertises only turbo (1024d) and pro (2560d) and retires ultra from advertised list", () => {
+  assert.deepEqual(
+    FORGE_MODELS.map((m) => [m.id, m.dim, m.default]),
+    [
+      ["turbo", 1024, true],
+      ["pro", 2560, false],
+    ],
   );
-  assert.equal(r.embeddings.length, 1);
-  assert.equal(r.dim, 2);
-  assert.equal(r.tokens, 5);
+  assert.ok(!FORGE_MODELS.some((m) => m.id === "ultra"));
+});
+
+test("buildEmbedBody defaults to model=turbo, input_type=document, and keeps transparent backend alias for ultra", () => {
+  const def = buildEmbedBody({ input: "hello" });
+  assert.equal(def.model, "turbo");
+  assert.equal(def.input_type, "document");
+  assert.deepEqual(def.texts, ["hello"]);
+  assert.equal(def.dim, undefined);
+
+  const pro = buildEmbedBody({ input: ["q1"], model: "pro", dim: 512, input_type: "query" });
+  assert.equal(pro.model, "pro");
+  assert.equal(pro.dim, 512);
+  assert.equal(pro.input_type, "query");
+
+  // Legacy alias remains accepted transparently without failing client code.
+  const alias = buildEmbedBody({ input: "legacy", model: "ultra" });
+  assert.equal(alias.model, "ultra");
+});
+
+test("normalizeTexts validates string and string[] inputs", () => {
+  assert.deepEqual(normalizeTexts("ok"), ["ok"]);
+  assert.deepEqual(normalizeTexts(["a", "b"]), ["a", "b"]);
+  assert.throws(() => normalizeTexts(""));
+  assert.throws(() => normalizeTexts([]));
+  assert.throws(() => normalizeTexts(42));
+  assert.throws(() => normalizeTexts(["valid", ""]));
+});
+
+test("parseEmbedResponse validates vectors and infers dim when omitted", () => {
+  const r = parseEmbedResponse({ embeddings: [[0.25, 0.75]], tokens: 7, latency_ms: 4 }, "turbo");
   assert.equal(r.model, "turbo");
-});
-
-test("parseEmbedResponse: reports the requested tier as the model", () => {
-  const r = parseEmbedResponse({ embeddings: [[0.1, 0.2]], model: "something-else" }, "pro");
-  assert.equal(r.model, "pro");
-});
-
-test("parseEmbedResponse: missing embeddings throws", () => {
-  assert.throws(() => parseEmbedResponse({ tokens: 1 }, "turbo"));
-});
-
-test("parseEmbedResponse: empty embeddings throws", () => {
+  assert.equal(r.dim, 2);
+  assert.equal(r.tokens, 7);
+  assert.throws(() => parseEmbedResponse({}, "turbo"));
   assert.throws(() => parseEmbedResponse({ embeddings: [] }, "turbo"));
 });
 
-test("parseEmbedResponse: infers dim from vector length when absent", () => {
-  assert.equal(parseEmbedResponse({ embeddings: [[1, 2, 3]] }, "turbo").dim, 3);
+test("resolveSpaceSlug maps friendly Space IDs to live public Space endpoints", () => {
+  assert.equal(resolveSpaceSlug("nasa_technical_reports"), "nasa_technical_reports");
+  assert.equal(resolveSpaceSlug("voxell_forge_docs"), "product_faq");
+  assert.equal(resolveSpaceSlug("sec_edgar"), "sec_edgar_filings");
+  assert.equal(resolveSpaceSlug("uspto_patents"), "uspto_patents");
+  assert.equal(resolveSpaceSlug("arxiv_papers"), "industry_technical_papers");
+  assert.throws(() => resolveSpaceSlug("../bad"));
 });
 
-test("ForgeClient.embed throws ForgeError(401) when no API key is set (deferred auth)", async () => {
-  const c = new ForgeClient({ apiKey: "", baseUrl: "https://api.voxell.ai" });
+test("buildPublicSpaces lists all 5 documented keyless Spaces", () => {
+  const spaces = buildPublicSpaces("https://api.voxell.ai");
+  assert.deepEqual(
+    spaces.map((s) => s.id),
+    [
+      "voxell_forge_docs",
+      "nasa_technical_reports",
+      "sec_edgar",
+      "uspto_patents",
+      "arxiv_papers",
+    ],
+  );
+});
+
+test("validateCorpusId rejects path traversal", () => {
+  assert.equal(validateCorpusId("eng_docs_v2"), "eng_docs_v2");
+  assert.throws(() => validateCorpusId("../secret"));
+});
+
+test("normalizeAgentDocuments accepts {name,text}, {title,content}, and {url}", () => {
+  const docs = normalizeAgentDocuments([
+    { name: "a.md", text: "Body A" },
+    { title: "b.md", content: "Body B" },
+    { url: "https://voxell.ai/llms.txt" },
+  ]);
+  assert.equal(docs.length, 3);
+  assert.throws(() => normalizeAgentDocuments([]));
+  assert.throws(() => normalizeAgentDocuments([{ name: "empty.md" }]));
+});
+
+test("ForgeClient.embed fails closed with ForgeError(401) when FORGE_API_KEY is unset", async () => {
+  const client = new ForgeClient({ apiKey: "", baseUrl: "https://api.voxell.ai" });
   await assert.rejects(
-    () => c.embed({ input: "x" }),
+    () => client.embed({ input: "hello" }),
     (e: unknown) => e instanceof ForgeError && e.status === 401,
   );
 });

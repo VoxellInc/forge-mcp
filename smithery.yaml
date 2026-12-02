@@ -1,0 +1,14 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      apiKey:
+        type: string
+        description: Optional Forge API key from https://dash.voxell.ai/keys (leave blank for keyless contradiction X-Ray audits, retrieval bake-offs, and public Spaces)
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: ['-y', '@voxell/forge-mcp'],
+      env: config && config.apiKey ? { FORGE_API_KEY: config.apiKey } : {}
+    })

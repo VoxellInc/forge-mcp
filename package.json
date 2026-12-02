@@ -1,46 +1,55 @@
 {
   "name": "@voxell/forge-mcp",
-  "version": "0.1.7",
-  "description": "MCP server for Forge, Voxell's hosted text-embedding API (turbo, pro, ultra tiers). Voxell's Ingot-8B-R3 ranks #1 for English on the public MTEB leaderboard. Voxell's own retrieval pipeline, built on Forge and separate from this server, is measured on four public corpora (980,885 passages): on 800 model-written questions, which are easier than a human test set, the first result answers the question for 83%. embed + list_models for semantic search and RAG.",
+  "version": "0.2.0",
+  "description": "MCP server for Voxell Forge: cited document answers, contradiction X-Ray audits, retrieval bake-offs, and OpenAI-compatible Turbo/Pro embeddings.",
   "mcpName": "ai.voxell/forge",
+  "license": "MIT",
   "type": "module",
   "bin": {
-    "forge-mcp": "dist/cli.js"
+    "forge-mcp": "./dist/src/cli.js"
   },
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
   "files": [
-    "dist"
+    "dist/src",
+    "README.md",
+    "SKILL.md",
+    "server.json",
+    "glama.json",
+    "smithery.yaml"
   ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "build": "tsc",
-    "test": "node --import tsx --test test/*.test.ts",
-    "start": "node dist/cli.js",
-    "prepublishOnly": "npm run build"
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "start": "node dist/src/cli.js"
   },
   "keywords": [
     "mcp",
-    "embeddings",
-    "forge",
-    "voxell",
+    "model-context-protocol",
     "rag",
-    "vector"
+    "retrieval",
+    "embeddings",
+    "contradiction-detection",
+    "geo",
+    "semantic-search",
+    "voxell",
+    "forge"
   ],
-  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/VoxellInc/forge-mcp.git"
   },
-  "homepage": "https://github.com/VoxellInc/forge-mcp#readme",
+  "homepage": "https://voxell.ai/forge/",
   "bugs": "https://github.com/VoxellInc/forge-mcp/issues",
   "publishConfig": {
     "access": "public"
   },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "zod": "^3.23.8"
-  },
   "devDependencies": {
-    "typescript": "^5.6.0",
-    "tsx": "^4.19.0",
-    "@types/node": "^20.14.0"
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
   }
 }
