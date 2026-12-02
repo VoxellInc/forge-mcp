@@ -352,7 +352,7 @@ export class ForgeClient {
     this.apiKey = (opts.apiKey ?? "").trim();
     this.baseUrl = (opts.baseUrl || "https://api.voxell.ai").replace(/\/+$/, "");
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.2.0";
+    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.2.1";
   }
 
   private buildHeaders(includeAuth: boolean): Record<string, string> {
@@ -514,5 +514,40 @@ export class ForgeClient {
       }
     }
     throw new Error("Unexpected response from Forge Space MCP endpoint");
+  }
+
+  async callTryMCPTool(
+    toolName: "resolve_library_id" | "query_verified_docs",
+    toolArgs: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    const raw = await this.postJson(
+      "/mcp/try",
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: toolName,
+          arguments: toolArgs,
+        },
+      },
+      false,
+    );
+    if (raw && typeof raw === "object") {
+      const rpc = raw as {
+        result?: Record<string, unknown>;
+        error?: { code?: number; message?: string };
+      };
+      if (rpc.error) {
+        throw new ForgeError(
+          `Forge Try MCP RPC ${rpc.error.code ?? -32000}: ${rpc.error.message ?? "RPC error"}`,
+          400,
+        );
+      }
+      if (rpc.result && typeof rpc.result === "object") {
+        return rpc.result;
+      }
+    }
+    throw new Error("Unexpected response from Forge /mcp/try endpoint");
   }
 }

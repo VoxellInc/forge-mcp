@@ -26,10 +26,10 @@ export {
 } from "./forge.js";
 
 export const SERVER_NAME = "@voxell/forge-mcp";
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.2.1";
 export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/forge/)";
 export const SERVER_INSTRUCTIONS =
-  "Voxell Forge MCP v0.2.0 works immediately with zero API key. Call forge_xray_audit to scan documents or public HTTPS URLs for factual contradictions and Aggarwal GEO citation readiness, forge_bakeoff_compare to compare baseline cosine retrieval against Forge C_corpus conditioning and Play 1 AMQ filtering, search_verified_docs or ask_cited_answer over keyless public Spaces (default: nasa_technical_reports) or private corpora (with FORGE_API_KEY), list_models_and_spaces to inspect models and public Spaces, and embed to generate Turbo (1024d, $0 forever) or Pro (2560d MRL) vectors.";
+  "Voxell Forge MCP v0.2.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified framework, cloud, and compliance documentation Spaces (Next.js, Tailwind, Cloudflare Workers, Stripe, Google ADK, HIPAA, NIST AI RMF, EU AI Act, SOC2, Voxell Forge), forge_xray_audit to scan documents or public HTTPS URLs for factual contradictions and Aggarwal GEO citation readiness, forge_bakeoff_compare to compare baseline cosine retrieval against Forge C_corpus conditioning and Play 1 AMQ filtering, search_verified_docs or ask_cited_answer over public Spaces or private corpora (with FORGE_API_KEY), list_models_and_spaces to inspect models and public Spaces, and embed to generate Turbo (1024d, $0 forever) or Pro (2560d MRL) vectors.";
 
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
@@ -301,6 +301,74 @@ export const TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: "object",
       properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "resolve_library_id",
+    title: "Resolve Library, Framework, or Compliance Standard ID",
+    description:
+      "Zero-auth Context7-compatible resolver. Fuzzy-matches natural language library, framework, cloud, or compliance standard names (for example 'nextjs', 'tailwind', 'cloudflare workers', 'stripe', 'vertex', 'google adk', 'hipaa', 'nist', 'eu ai act', 'voxell') against all indexed public Voxell Forge Atlas Spaces, returning matching Space slug (library_id), title, doc_count, active_conflicts, and /s/{slug}/mcp URL.",
+    annotations: {
+      title: "Resolve Library, Framework, or Compliance Standard ID",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: {
+          type: "string",
+          description:
+            "Natural language library, framework, SDK, or compliance standard name to resolve.",
+        },
+        libraryName: {
+          type: "string",
+          description: "Optional alias for query (Context7 client compatibility).",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "query_verified_docs",
+    title: "Query Verified Library or Compliance Documentation",
+    description:
+      "Zero-auth cited retrieval and grounded answer generation over any public Voxell Forge Atlas Space resolved by resolve_library_id (CP-5A Pro 2560d + 0.8849 Max rerank + Coherence cross-page conflict check).",
+    annotations: {
+      title: "Query Verified Library or Compliance Documentation",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        library_id: {
+          type: "string",
+          description:
+            "Public Space slug returned by resolve_library_id (for example 'nextjs-docs', 'tailwind-css', 'cloudflare-workers', 'hipaa-security-rule', or 'voxell_forge_docs').",
+        },
+        query: {
+          type: "string",
+          description:
+            "Specific API symbol, configuration question, error string, or compliance control to verify.",
+        },
+        topic: {
+          type: "string",
+          description: "Optional alias for query.",
+        },
+        top_k: {
+          type: "integer",
+          minimum: 1,
+          maximum: 20,
+          description: "Maximum number of verified passages to retrieve (default 5, max 20).",
+        },
+      },
+      required: ["library_id", "query"],
       additionalProperties: false,
     },
   },
@@ -745,6 +813,51 @@ export class ForgeMCPServer {
               authenticated_url: remoteAuthUrl,
             },
           },
+        };
+      }
+      case "resolve_library_id": {
+        const query =
+          (typeof args.query === "string" && args.query.trim()) ||
+          (typeof args.libraryName === "string" && args.libraryName.trim()) ||
+          "";
+        const res = await this.client.callTryMCPTool("resolve_library_id", { query });
+        const content = Array.isArray(res.content)
+          ? (res.content as Array<{ type: "text"; text: string }>)
+          : [{ type: "text" as const, text: JSON.stringify(res, null, 2) }];
+        return {
+          content,
+          ...(res.structuredContent && typeof res.structuredContent === "object"
+            ? { structuredContent: res.structuredContent as Record<string, unknown> }
+            : {}),
+          ...(typeof res.isError === "boolean" ? { isError: res.isError } : {}),
+        };
+      }
+      case "query_verified_docs": {
+        if (typeof args.library_id !== "string" || !args.library_id.trim()) {
+          throw new Error("library_id must be a non-empty string (call resolve_library_id first)");
+        }
+        const query =
+          (typeof args.query === "string" && args.query.trim()) ||
+          (typeof args.topic === "string" && args.topic.trim()) ||
+          "";
+        if (!query) {
+          throw new Error("query must be a non-empty string");
+        }
+        const topK = validateTopK(args.top_k);
+        const res = await this.client.callTryMCPTool("query_verified_docs", {
+          library_id: args.library_id.trim(),
+          query,
+          ...(topK !== undefined ? { top_k: Math.min(topK, 20) } : {}),
+        });
+        const content = Array.isArray(res.content)
+          ? (res.content as Array<{ type: "text"; text: string }>)
+          : [{ type: "text" as const, text: JSON.stringify(res, null, 2) }];
+        return {
+          content,
+          ...(res.structuredContent && typeof res.structuredContent === "object"
+            ? { structuredContent: res.structuredContent as Record<string, unknown> }
+            : {}),
+          ...(typeof res.isError === "boolean" ? { isError: res.isError } : {}),
         };
       }
       default:

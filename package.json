@@ -1,7 +1,7 @@
 {
   "name": "@voxell/forge-mcp",
-  "version": "0.2.0",
-  "description": "MCP server for Voxell Forge: cited document answers, contradiction X-Ray audits, retrieval bake-offs, and OpenAI-compatible Turbo/Pro embeddings.",
+  "version": "0.2.1",
+  "description": "MCP server for Voxell Forge: Context7-compatible universal library and compliance resolver, cited document answers, contradiction X-Ray audits, retrieval bake-offs, and OpenAI-compatible Turbo/Pro embeddings.",
   "mcpName": "ai.voxell/forge",
   "license": "MIT",
   "type": "module",

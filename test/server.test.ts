@@ -60,7 +60,7 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     });
   });
 
-  it("exposes all 6 v0.2.0 tools with zero ultra advertising", async () => {
+  it("exposes all 8 v0.2.1 tools with zero ultra advertising", async () => {
     const server = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }));
 
     const init = await server.handleMessage({
@@ -97,6 +97,8 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
         "ask_cited_answer",
         "embed",
         "list_models_and_spaces",
+        "resolve_library_id",
+        "query_verified_docs",
       ],
     );
 
@@ -347,5 +349,68 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     const parsed = JSON.parse(chunks.join("").trim()) as JsonRpcResponse;
     assert.equal(parsed.id, 77);
     assert.deepEqual(parsed.result, {});
+  });
+
+  it("executes keyless resolve_library_id and query_verified_docs via /mcp/try", async () => {
+    calls.length = 0;
+    nextStatus = 200;
+    const keyless = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }));
+
+    nextResponse = {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        content: [{ type: "text", text: "### Voxell Forge Atlas Matches for \"nextjs\" (1)" }],
+        structuredContent: {
+          selected_library_id: "nextjs-docs",
+          selected_mcp_url: "https://api.voxell.ai/s/nextjs-docs/mcp",
+        },
+      },
+    };
+    const resolved = await keyless.handleMessage({
+      jsonrpc: "2.0",
+      id: 80,
+      method: "tools/call",
+      params: {
+        name: "resolve_library_id",
+        arguments: { query: "nextjs" },
+      },
+    });
+    assert(resolved && !resolved.error);
+    assert.equal(calls[0].url, "/mcp/try");
+    assert.equal(calls[0].auth, undefined);
+    const rRes = resolved.result as ToolCallResult;
+    assert.equal(rRes.structuredContent?.selected_library_id, "nextjs-docs");
+
+    nextResponse = {
+      jsonrpc: "2.0",
+      id: 1,
+      result: {
+        content: [
+          {
+            type: "text",
+            text: "Use Server Actions [1].\n\n[Verified via Voxell Forge Atlas | Space: nextjs-docs | Host private docs: https://dash.voxell.ai/home]",
+          },
+        ],
+        structuredContent: {
+          library_id: "nextjs-docs",
+          provenance:
+            "[Verified via Voxell Forge Atlas | Space: nextjs-docs | Host private docs: https://dash.voxell.ai/home]",
+        },
+      },
+    };
+    const queried = await keyless.handleMessage({
+      jsonrpc: "2.0",
+      id: 81,
+      method: "tools/call",
+      params: {
+        name: "query_verified_docs",
+        arguments: { library_id: "nextjs-docs", query: "server actions" },
+      },
+    });
+    assert(queried && !queried.error);
+    assert.equal(calls[1].url, "/mcp/try");
+    const qRes = queried.result as ToolCallResult;
+    assert.match(qRes.content[0].text, /Verified via Voxell Forge Atlas \| Space: nextjs-docs/);
   });
 });

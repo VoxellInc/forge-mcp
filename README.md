@@ -5,7 +5,7 @@
 [![npm version](https://img.shields.io/npm/v/@voxell/forge-mcp)](https://www.npmjs.com/package/@voxell/forge-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.voxell%2Fforge-0d6b4a)](https://registry.modelcontextprotocol.io)
 
-Model Context Protocol (MCP) server for **[Voxell Forge](https://voxell.ai/forge/)** (`v0.2.0`): cited document answers, cross-document contradiction X-Ray audits, side-by-side retrieval bake-offs, keyless public Spaces, and OpenAI-compatible `Turbo` and `Pro` vector embeddings.
+Model Context Protocol (MCP) server for **[Voxell Forge](https://voxell.ai/forge/)** (`v0.2.1`): Context7-compatible universal library and compliance resolver (`resolve_library_id` + `query_verified_docs`), cited document answers, cross-document contradiction X-Ray audits, side-by-side retrieval bake-offs, keyless public Spaces, and OpenAI-compatible `Turbo` and `Pro` vector embeddings.
 
 Works immediately with **zero API key** (`npx -y @voxell/forge-mcp` or Remote Streamable HTTP at `https://api.voxell.ai/mcp/try`). Add a free `FORGE_API_KEY` from [dash.voxell.ai/keys](https://dash.voxell.ai/keys) to query private corpora and generate `Turbo` (`1024d`, `$0` forever, no card) or `Pro` (`2560d` Matryoshka, `$0.25/1M` tokens) embeddings.
 
@@ -66,10 +66,12 @@ Standard `mcpServers` JSON config for Claude Desktop, Cursor, Cline, Windsurf, a
 }
 ```
 
-## 6 MCP Tools Provided
+## 8 MCP Tools Provided
 
 | Tool | Auth | Description |
 |------|------|-------------|
+| `resolve_library_id` | Keyless | Fuzzy-matches natural language framework, cloud, or compliance standard names (`nextjs`, `tailwind`, `cloudflare workers`, `stripe`, `google adk`, `hipaa`, `nist`, `eu ai act`, `voxell`) against all indexed public Voxell Forge Atlas Spaces. |
+| `query_verified_docs` | Keyless | Runs cited retrieval and grounded answer generation (`CP-5A` `Pro 2560d` + `0.8849` `Max` rerank + Coherence conflict check) over any public Atlas Space returned by `resolve_library_id`. |
 | `forge_xray_audit` | Keyless | Calls `POST https://api.voxell.ai/api/v1/agent/xray` to audit up to 10 documents or public HTTPS URLs for cross-document contradictions, RAG readiness score, Aggarwal GEO citation density, and Token Firewall deflation. Returns top findings plus a 24h `claim_url`. |
 | `forge_bakeoff_compare` | Keyless | Calls `POST https://api.voxell.ai/api/v1/agent/bakeoff` to run side-by-side vanilla unconditioned cosine vs Voxell Forge conditioned (`C_corpus`) + Play 1 AMQ + `0.8849` neural reranking + Context Firewall span pruning. |
 | `search_verified_docs` | Keyless or `FORGE_API_KEY` | Searches verified passages with exact source citations. Queries private `corpus` when `FORGE_API_KEY` is set, or queries any public Space via `https://api.voxell.ai/s/{space}/mcp` (defaults to `nasa_technical_reports` when keyless). |

@@ -70,7 +70,7 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
 
     assert.equal(lines.length, 3);
     const initResp = JSON.parse(lines[0]) as { result: { serverInfo: { version: string } } };
-    assert.equal(initResp.result.serverInfo.version, "0.2.0");
+    assert.equal(initResp.result.serverInfo.version, "0.2.1");
 
     const listResp = JSON.parse(lines[1]) as { result: { tools: Array<{ name: string }> } };
     assert.deepEqual(
@@ -82,6 +82,8 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
         "ask_cited_answer",
         "embed",
         "list_models_and_spaces",
+        "resolve_library_id",
+        "query_verified_docs",
       ],
     );
 

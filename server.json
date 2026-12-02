@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.voxell/forge",
   "title": "Voxell Forge (Cited Answers, Contradiction X-Ray & Embeddings)",
-  "description": "Cited document answers, contradiction X-Ray audits, retrieval bake-offs, and Turbo/Pro embeddings.",
-  "version": "0.2.0",
+  "description": "Universal library and compliance resolver, cited document answers, contradiction X-Ray audits, retrieval bake-offs, and Turbo/Pro embeddings.",
+  "version": "0.2.1",
   "repository": {
     "url": "https://github.com/VoxellInc/forge-mcp",
     "source": "github"
@@ -23,7 +23,7 @@
     {
       "registryType": "npm",
       "identifier": "@voxell/forge-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "transport": {
         "type": "stdio"
       },
