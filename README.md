@@ -104,7 +104,7 @@ When a metered call reaches monthly plan allowance (`HTTP 402`), `@voxell/forge-
 
 - **Two-Stage Neural Reranking (`Max`):** `0.8849 nDCG@10` and `75.93% Strict@1` with `C_corpus` zero-LLM ingest dialect conditioning (`99.04% Recall@20` on `Pro` `2560d`).
 - **Coherence Contradiction Holds:** Pre-query cross-document contradiction detection via `GET /v1/answers/{corpus}/conflicts` and keyless `forge_xray_audit` (see [embedding negation & version conflict analysis](https://voxell.ai/optimize/embedding-negation-polarity-version-conflict/)).
-- **Research Model Provenance:** Voxell's `Ingot-8B-R3` scored `75.98` Mean (Task) across the 41 MTEB English v2 tasks; when MTEB published its results in June 2026, that was, to our knowledge, the #1 score among English embedding models developed in the US ([model card](https://huggingface.co/JCorners/Ingot-8B-R3), [architecture writeup](https://voxell.ai/engineering/ingot_poured/), and [public retrieval receipts](https://voxell.ai/retrieval/)).
+- **Research Model Provenance:** Voxell's research model `Ingot-8B-R3` scored `75.98` Mean (Task) across the 41 tasks of MTEB English v2. When MTEB published its results in June 2026, that was, to our knowledge, the #1 score among English embedding models developed in the US ([model card](https://huggingface.co/JCorners/Ingot-8B-R3)). It is not one of the callable Forge tiers this server uses (`Turbo`, `Pro`). See also the [public retrieval receipts](https://voxell.ai/retrieval/).
 - **OpenAI-Compatible Embeddings:** Point any OpenAI SDK at `https://api.voxell.ai/v1` with `turbo` (`1024d`, `$0/forever`) or `pro` (`2560d` server-side L2-normalized Matryoshka `256..2560`, `$0.25/1M` tokens, compatible with [`pgvector` `< 2000d` HNSW limits](https://voxell.ai/errors/pgvector-column-cannot-have-more-than-2000-dimensions/)).
 - **Forge Local Sovereign VPC:** Deploys inside your customer VPC on a single-GPU instance (`< 14 GB` VRAM footprint, `$9,995/yr` Dev / `$29,995/yr` Prod) with zero data egress and unmetered queries.
 
@@ -139,6 +139,10 @@ When a metered call reaches monthly plan allowance (`HTTP 402`), `@voxell/forge-
 - **Ingot-8B-R3 Architecture Notes:** [https://voxell.ai/engineering/ingot_poured/](https://voxell.ai/engineering/ingot_poured/)
 - **Open Engineering, Benchmarks & MCP Hub:** [https://voxellinc.github.io](https://voxellinc.github.io) | [MCP Setup Guide](https://voxellinc.github.io/mcp/) | [arXiv Retrieval Benchmark](https://voxell.ai/retrieval/arxiv-papers/)
 - **Companion Vulnerability & VEX MCP (`ai.voxell/vciy`):** [Live CISA KEV](https://vciy.com/kev), [CycloneDX / OpenVEX Audit Gate](https://vciy.com/vex), [Vesper Sovereign AI](https://vciy.com/vesper), and [Vulnerability Decision Records](https://vciy.com/vdr) ([`VoxellInc/vciy-mcp`](https://github.com/VoxellInc/vciy-mcp), storefront [agents.vciy.com](https://agents.vciy.com/manifest.json))
+
+## Terms and Warranty
+
+Using the Voxell Forge API and MCP endpoints through this package is governed by the [Voxell Terms of Service](https://voxell.ai/terms/) and [Privacy Policy](https://voxell.ai/privacy/). This package, Forge and their output are provided as is, without warranty of any kind: answers, citations and retrieval results can be wrong or incomplete, so check them before you rely on them.
 
 ## Citation & License
 
