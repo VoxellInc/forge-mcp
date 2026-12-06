@@ -3,7 +3,16 @@
   "name": "ai.voxell/forge",
   "title": "Voxell Forge (Cited Answers, Contradiction X-Ray & Embeddings)",
   "description": "Verified docs & compliance resolver, cited answers, contradiction X-Ray audits, and embeddings.",
-  "version": "0.2.1",
+  "version": "0.2.2",
+  "icons": [
+    {
+      "src": "https://voxell.ai/favicon-64.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "64x64"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/VoxellInc/forge-mcp",
     "source": "github"
@@ -30,7 +39,7 @@
       "environmentVariables": [
         {
           "name": "FORGE_API_KEY",
-          "description": "Optional Forge API key from https://dash.voxell.ai/keys (omit for keyless X-Ray audits, bake-offs, and public Spaces; Turbo 1024d is free forever).",
+          "description": "Optional Forge or ZeroClick API key (omit for keyless X-Ray audits, bake-offs, and public Atlas Spaces; Turbo 1024d is free forever).",
           "isRequired": false,
           "format": "string",
           "isSecret": true
