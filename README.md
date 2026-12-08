@@ -137,7 +137,8 @@ When a metered call reaches monthly plan allowance (`HTTP 402`), `@voxell/forge-
 - **Architecture & TCO Comparisons:** [https://voxell.ai/compare/](https://voxell.ai/compare/)
 - **Interactive Calculators & Developer Tools:** [https://voxell.ai/tools/](https://voxell.ai/tools/) ([MCP Token Cost Calculator](https://voxell.ai/tools/mcp-agent-token-cost-calculator/), [Vector TCO Calculator](https://voxell.ai/tools/vector-calculator/))
 - **Ingot-8B-R3 Architecture Notes:** [https://voxell.ai/engineering/ingot_poured/](https://voxell.ai/engineering/ingot_poured/)
-- **Companion Vulnerability & VEX MCP (`ai.voxell/vciy`):** [Vesper Sovereign AI](https://vciy.com/vesper) and [Vulnerability Decision Records](https://vciy.com/vdr) ([`VoxellInc/vciy-mcp`](https://github.com/VoxellInc/vciy-mcp), storefront [agents.vciy.com](https://agents.vciy.com/manifest.json))
+- **Open Engineering, Benchmarks & MCP Hub:** [https://voxellinc.github.io](https://voxellinc.github.io) | [MCP Setup Guide](https://voxellinc.github.io/mcp/) | [arXiv Retrieval Benchmark](https://voxell.ai/retrieval/arxiv-papers/)
+- **Companion Vulnerability & VEX MCP (`ai.voxell/vciy`):** [Live CISA KEV](https://vciy.com/kev), [CycloneDX / OpenVEX Audit Gate](https://vciy.com/vex), [Vesper Sovereign AI](https://vciy.com/vesper), and [Vulnerability Decision Records](https://vciy.com/vdr) ([`VoxellInc/vciy-mcp`](https://github.com/VoxellInc/vciy-mcp), storefront [agents.vciy.com](https://agents.vciy.com/manifest.json))
 
 ## Citation & License
 
