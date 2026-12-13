@@ -5,6 +5,8 @@
 [![Voxell Forge MCP connector](https://glama.ai/mcp/connectors/ai.voxell/forge/badges/score.svg)](https://glama.ai/mcp/connectors/ai.voxell/forge)
 [![npm version](https://img.shields.io/npm/v/@voxell/forge-mcp)](https://www.npmjs.com/package/@voxell/forge-mcp)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-ai.voxell%2Fforge-0d6b4a)](https://registry.modelcontextprotocol.io)
+[![OpenVEX Verified](https://app.vciy.com/badge/openvex.svg)](https://vciy.com/verify)
+[![Live CISA KEV](https://app.vciy.com/badge/kev.svg)](https://vciy.com/kev)
 
 **Model Context Protocol (MCP)**, **Agent2Agent (A2A)**, and **ZeroClick Agentic Commerce** retrieval server for **[Voxell Forge](https://voxell.ai/forge/)** (`v0.2.1`, registry ID `ai.voxell/forge`): Context7-compatible universal library and compliance resolver (`resolve_library_id` + `query_verified_docs`), cited document answers, cross-document contradiction X-Ray audits, side-by-side retrieval bake-offs, keyless public [Atlas Spaces](https://voxell.ai/atlas/), and OpenAI-compatible `Turbo` and `Pro` vector embeddings.
 
@@ -139,6 +141,7 @@ When a metered call reaches monthly plan allowance (`HTTP 402`), `@voxell/forge-
 - **Ingot-8B-R3 Architecture Notes:** [https://voxell.ai/engineering/ingot_poured/](https://voxell.ai/engineering/ingot_poured/)
 - **Open Engineering, Benchmarks & MCP Hub:** [https://voxellinc.github.io](https://voxellinc.github.io) | [MCP Setup Guide](https://voxellinc.github.io/mcp/) | [arXiv Retrieval Benchmark](https://voxell.ai/retrieval/arxiv-papers/)
 - **Companion Vulnerability & VEX MCP (`ai.voxell/vciy`):** [Live CISA KEV](https://vciy.com/kev), [CycloneDX / OpenVEX Audit Gate](https://vciy.com/vex), [Vesper Sovereign AI](https://vciy.com/vesper), and [Vulnerability Decision Records](https://vciy.com/vdr) ([`VoxellInc/vciy-mcp`](https://github.com/VoxellInc/vciy-mcp), storefront [agents.vciy.com](https://agents.vciy.com/manifest.json))
+- **Frontier Empirical Leaderboards & Receipt Verifier:** [Voxell Contradiction & MCP Leaderboard](https://voxell.ai/leaderboard/) | [VCIY CVE, KEV & OpenVEX Safety Leaderboard](https://vciy.com/leaderboard) | [Client-Side OpenVEX & SHA-256 Verifier](https://vciy.com/verify)
 
 ## Terms and Warranty
 
