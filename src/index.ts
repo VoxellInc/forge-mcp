@@ -29,7 +29,7 @@ export const SERVER_NAME = "@voxell/forge-mcp";
 export const SERVER_VERSION = "0.2.1";
 export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/forge/)";
 export const SERVER_INSTRUCTIONS =
-  "Voxell Forge MCP v0.2.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified framework, cloud, and compliance documentation Spaces (Next.js, Tailwind, Cloudflare Workers, Stripe, Google ADK, HIPAA, NIST AI RMF, EU AI Act, SOC2, Voxell Forge), forge_xray_audit to scan documents or public HTTPS URLs for factual contradictions and Aggarwal GEO citation readiness, forge_bakeoff_compare to compare baseline cosine retrieval against Forge C_corpus conditioning and Play 1 AMQ filtering, search_verified_docs or ask_cited_answer over public Spaces or private corpora (with FORGE_API_KEY), list_models_and_spaces to inspect models and public Spaces, and embed to generate Turbo (1024d, $0 forever) or Pro (2560d MRL) vectors.";
+  "Voxell Forge MCP v0.2.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified framework, cloud, and compliance documentation Spaces (Next.js, Tailwind, Cloudflare Workers, Stripe, Google ADK, HIPAA, NIST AI RMF, EU AI Act, SOC2, Voxell Forge), forge_xray_audit to scan documents or public HTTPS URLs for factual contradictions and Aggarwal GEO citation readiness, forge_bakeoff_compare to compare baseline cosine retrieval against Forge C_corpus conditioning and Play 1 AMQ filtering, search_verified_docs or ask_cited_answer over public Spaces or private corpora (with FORGE_API_KEY), list_models_and_spaces to inspect models and public Spaces, and embed to generate Turbo (1024d, $0 sandbox), Preon (384d, $0.04/1M), or Pro (2560d MRL, $0.12/1M) vectors.";
 
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
@@ -247,11 +247,11 @@ export const TOOLS: ToolDefinition[] = [
   },
   {
     name: "embed",
-    title: "Generate Turbo or Pro Embeddings",
+    title: "Generate Turbo, Preon, or Pro Embeddings",
     description:
-      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 forever, default) and 'pro' (2560d, $0.25/1M tokens, Matryoshka truncation 256..2560).",
+      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens, Smart Dictionary paid default), and 'pro' (2560d, $0.12/1M tokens, Matryoshka truncation 256..2560).",
     annotations: {
-      title: "Generate Turbo or Pro Embeddings",
+      title: "Generate Turbo, Preon, or Pro Embeddings",
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -267,7 +267,7 @@ export const TOOLS: ToolDefinition[] = [
         model: {
           type: "string",
           description:
-            "Embedding tier: 'turbo' (1024d, free forever, default) or 'pro' (2560d, $0.25/1M tokens, MRL 256..2560).",
+            "Embedding tier: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens, paid default), or 'pro' (2560d, $0.12/1M tokens, MRL 256..2560).",
         },
         dim: {
           type: "integer",
@@ -290,7 +290,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "list_models_and_spaces",
     title: "List Voxell Forge Models, Reranking Tiers, and Public Spaces",
     description:
-      "List active Voxell Forge embedding tiers ('turbo' 1024d free, 'pro' 2560d MRL), 'max' two-stage neural reranking (0.8849 nDCG@10, 75.93% Strict@1), and keyless public Spaces ('voxell_forge_docs', 'nasa_technical_reports', 'sec_edgar', 'uspto_patents', 'arxiv_papers'). Works with zero API key.",
+      "List active Voxell Forge embedding tiers ('turbo' 1024d free sandbox, 'preon' 384d $0.04/1M, 'pro' 2560d $0.12/1M MRL), 'max' two-stage neural reranking (0.8849 nDCG@10, 75.93% Strict@1), and keyless public Spaces ('voxell_forge_docs', 'nasa_technical_reports', 'sec_edgar', 'uspto_patents', 'arxiv_papers'). Works with zero API key.",
     annotations: {
       title: "List Voxell Forge Models, Reranking Tiers, and Public Spaces",
       readOnlyHint: true,

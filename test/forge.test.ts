@@ -13,11 +13,12 @@ import {
   validateCorpusId,
 } from "../src/forge.js";
 
-test("FORGE_MODELS advertises only turbo (1024d) and pro (2560d) and retires ultra from advertised list", () => {
+test("FORGE_MODELS advertises turbo (1024d), preon (384d), and pro (2560d) and retires ultra from advertised list", () => {
   assert.deepEqual(
     FORGE_MODELS.map((m) => [m.id, m.dim, m.default]),
     [
       ["turbo", 1024, true],
+      ["preon", 384, false],
       ["pro", 2560, false],
     ],
   );

@@ -1,6 +1,6 @@
 ---
 name: voxell-forge-mcp
-description: Resolve public framework and compliance documentation, audit documents for factual contradictions and Aggarwal GEO citation readiness, run retrieval bake-offs, search verified passages, generate cited answers, self-provision autonomous agent plans via ZeroClick, and produce Turbo/Pro embeddings with Voxell Forge (@voxell/forge-mcp v0.2.1). Works immediately with zero API key.
+description: Resolve public framework and compliance documentation, audit documents for factual contradictions and Aggarwal GEO citation readiness, run retrieval bake-offs, search verified passages, generate cited answers, self-provision autonomous agent plans via ZeroClick, and produce Turbo/Preon/Pro embeddings with Voxell Forge (@voxell/forge-mcp v0.2.1). Works immediately with zero API key.
 license: MIT
 ---
 
@@ -52,7 +52,7 @@ Stdio fallback (`npx -y @voxell/forge-mcp`):
 
 ## Autonomous Agent Purchasing (ZeroClick Storefront)
 
-Autonomous agents can discover plans, provision a Free (`$0`, `100` cited answers/mo, `1 GB` ephemeral) or Builder (`$49/mo`, `2,500` cited answers/mo, `5 GB`) key, or generate a hosted human handoff link without human OAuth:
+Autonomous agents can discover plans, provision a Free (`$0`, `50` cited answers/mo, `250 MB` ephemeral) or Builder (`$19/mo` annual / `$24/mo` monthly, `1,500` cited answers/mo, `Preon 384d` + Neural Rerank, `5 GB`) key, or generate a hosted human handoff link without human OAuth:
 
 - **Agent Instructions (`llms.txt`):** `https://agents.voxell.ai/llms.txt`
 - **Catalog & Pricing Manifest:** `https://agents.voxell.ai/manifest.json`
@@ -67,8 +67,8 @@ Autonomous agents can discover plans, provision a Free (`$0`, `100` cited answer
 4. `forge_bakeoff_compare`: Keyless `POST /api/v1/agent/bakeoff` comparison between vanilla unconditioned cosine retrieval and Voxell Forge conditioned (`C_corpus`) + `0.8849` `Max` neural reranking + Context Firewall span pruning.
 5. `search_verified_docs`: Search verified passages in a private `corpus` or keyless public `space` (defaults to `nasa_technical_reports`).
 6. `ask_cited_answer`: Generate grounded answers with inline citations from verified passages in a private `corpus` or keyless public `space`.
-7. `embed`: Generate L2-normalized vectors using `turbo` (`1024d`, `$0` forever, default) or `pro` (`2560d` Matryoshka `256..2560`, `$0.25/1M` tokens). Set `input_type: "query"` for queries and `input_type: "document"` for indexed passages.
-8. `list_models_and_spaces`: Inspect `turbo`, `pro`, `max` reranking (`0.8849 nDCG@10`, `75.93% Strict@1`), Coherence conflict holds, and keyless public Spaces.
+7. `embed`: Generate L2-normalized vectors using `turbo` (`1024d`, `$0` sandbox, default), `preon` (`384d`, `$0.04/1M` tokens, Smart Dictionary default), or `pro` (`2560d` Matryoshka `256..2560`, `$0.12/1M` tokens). Set `input_type: "query"` for queries and `input_type: "document"` for indexed passages.
+8. `list_models_and_spaces`: Inspect `turbo`, `preon`, `pro`, `max` reranking (`0.8849 nDCG@10`, `75.93% Strict@1`), Coherence conflict holds, and keyless public Spaces.
 
 ## Companion Vulnerability & VEX MCP (`ai.voxell/vciy`)
 

@@ -35,14 +35,21 @@ export const FORGE_MODELS: ForgeModel[] = [
     id: "turbo",
     dim: 1024,
     mrl_range: "256..1024",
-    pricing: "$0 forever (free tier, rate-limited, never metered)",
+    pricing: "$0 sandbox (20 RPM / 5M tokens/mo on Free, 60 RPM on paid plans)",
     default: true,
+  },
+  {
+    id: "preon",
+    dim: 384,
+    mrl_range: "128..384",
+    pricing: "$0.04 per 1M tokens (paid default with Smart Dictionary)",
+    default: false,
   },
   {
     id: "pro",
     dim: 2560,
     mrl_range: "256..2560",
-    pricing: "$0.25 per 1M tokens",
+    pricing: "$0.12 per 1M tokens",
     default: false,
   },
 ];

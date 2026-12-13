@@ -92,7 +92,7 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
     };
     assert.deepEqual(
       callResp.result.structuredContent.models.map((m) => m.id),
-      ["turbo", "pro"],
+      ["turbo", "preon", "pro"],
     );
     assert.equal(callResp.result.structuredContent.public_spaces.length, 5);
   } finally {
