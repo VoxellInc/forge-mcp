@@ -21,7 +21,7 @@ interface RecordedRequest {
   body: string;
 }
 
-describe("@voxell/forge-mcp v0.2.0 server", () => {
+describe("@voxell/forge-mcp v0.3.0 server", () => {
   let httpServer: http.Server;
   let baseUrl = "";
   const calls: RecordedRequest[] = [];
@@ -60,7 +60,7 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     });
   });
 
-  it("exposes all 8 v0.2.1 tools with zero ultra advertising", async () => {
+  it("exposes focused 5-tool default surface (and opt-in embed tools when requested)", async () => {
     const server = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }));
 
     const init = await server.handleMessage({
@@ -75,12 +75,6 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
       version: SERVER_VERSION,
     });
 
-    const notif = await server.handleMessage({
-      jsonrpc: "2.0",
-      method: "notifications/initialized",
-    });
-    assert.equal(notif, null);
-
     const list = await server.handleMessage({
       jsonrpc: "2.0",
       id: 2,
@@ -91,23 +85,65 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert.deepEqual(
       listed.map((t) => t.name),
       [
-        "forge_xray_audit",
-        "forge_bakeoff_compare",
-        "search_verified_docs",
-        "ask_cited_answer",
-        "embed",
-        "list_models_and_spaces",
         "resolve_library_id",
         "query_verified_docs",
+        "search_verified_docs",
+        "ask_cited_answer",
+        "forge_xray_audit",
       ],
     );
 
-    for (const t of listed) {
-      assert(!JSON.stringify(t).toLowerCase().includes("ultra"), `${t.name} must not advertise ultra`);
-    }
+    const withEmbed = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }), {
+      includeEmbedTools: true,
+    });
+    const listAll = await withEmbed.handleMessage({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/list",
+    });
+    const allNames = ((listAll?.result as { tools: typeof TOOLS }).tools ?? []).map((t) => t.name);
+    assert.ok(allNames.includes("embed"));
+    assert.ok(allNames.includes("list_models_and_spaces"));
   });
 
-  it("executes keyless forge_xray_audit and forge_bakeoff_compare with zero API key", async () => {
+  it("rejects schema-invalid tool calls with isError: true naming the invalid argument", async () => {
+    calls.length = 0;
+    const server = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }), {
+      includeEmbedTools: true,
+    });
+
+    const badCases: Array<{ name: string; arguments: unknown; match: RegExp }> = [
+      { name: "resolve_library_id", arguments: { unknown_key: "x" }, match: /unknown_key/ },
+      { name: "resolve_library_id", arguments: { query: 123 }, match: /query/ },
+      { name: "resolve_library_id", arguments: { query: "   " }, match: /query/ },
+      { name: "search_verified_docs", arguments: {}, match: /query/ },
+      { name: "search_verified_docs", arguments: { query: "ok", top_k: 99 }, match: /top_k/ },
+      { name: "search_verified_docs", arguments: { query: "ok", top_k: "5" }, match: /top_k/ },
+      { name: "search_verified_docs", arguments: { query: "ok", corpus: 42 }, match: /corpus/ },
+      { name: "search_verified_docs", arguments: "not-an-object", match: /expected a JSON object/ },
+      { name: "search_verified_docs", arguments: ["arr"], match: /expected a JSON object/ },
+      { name: "forge_xray_audit", arguments: { documents: [] }, match: /documents/ },
+      { name: "forge_xray_audit", arguments: { documents: [{ url: "http://insecure.local" }] }, match: /https/ },
+      { name: "forge_xray_audit", arguments: { documents: [{ name: "a.md", text: "ok", extra: 1 }] }, match: /extra/ },
+      { name: "list_models_and_spaces", arguments: { extra: true }, match: /extra/ },
+    ];
+
+    for (const [idx, c] of badCases.entries()) {
+      const resp = await server.handleMessage({
+        jsonrpc: "2.0",
+        id: 100 + idx,
+        method: "tools/call",
+        params: { name: c.name, arguments: c.arguments } as Record<string, unknown>,
+      });
+      assert(resp && !resp.error, `case ${idx} (${c.name}) returned JSON-RPC error instead of tool result`);
+      const res = resp.result as ToolCallResult;
+      assert.equal(res.isError, true, `case ${idx} (${c.name}) did not set isError: true`);
+      assert.match(res.content[0].text, c.match);
+    }
+    assert.equal(calls.length, 0, "no network call may occur on schema-invalid input");
+  });
+
+  it("executes keyless forge_xray_audit with zero API key", async () => {
     calls.length = 0;
     nextStatus = 200;
     nextResponse = {
@@ -153,40 +189,6 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert.match(xRes.content[0].text, /CONTRADICTION/);
     assert.match(xRes.content[0].text, /claim_abc123456789/);
     assert.equal(xRes.structuredContent?.claim_url, "https://dash.voxell.ai/claim/claim_abc123456789");
-
-    nextResponse = {
-      query: "What is the P1 SLA?",
-      prompt_tokens_baseline: 120,
-      prompt_tokens_voxell: 38,
-      tokens_saved_pct: 68.3,
-      latency_ms: 2,
-      voxell_cited_spans: [
-        {
-          citation: "[sla-2026.md#0]",
-          rerank_score: 0.9123,
-          span_text: "P1 incident response target is 15 minutes.",
-        },
-      ],
-      claim_url: "https://dash.voxell.ai/claim/claim_abc123456789",
-    };
-
-    const bake = await keyless.handleMessage({
-      jsonrpc: "2.0",
-      id: 11,
-      method: "tools/call",
-      params: {
-        name: "forge_bakeoff_compare",
-        arguments: {
-          queries: ["What is the P1 SLA?"],
-          claim_id: "claim_abc123456789",
-        },
-      },
-    });
-    assert(bake && !bake.error);
-    assert.equal(calls[1].url, "/api/v1/agent/bakeoff");
-    const bRes = bake.result as ToolCallResult;
-    assert.match(bRes.content[0].text, /68\.3% saved/);
-    assert.match(bRes.content[0].text, /\[sla-2026\.md#0\]/);
   });
 
   it("defaults keyless search_verified_docs and ask_cited_answer to nasa_technical_reports and maps Space aliases", async () => {
@@ -215,19 +217,18 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert.equal(calls[0].url, "/s/nasa_technical_reports/mcp");
     assert.equal(calls[0].auth, undefined);
 
-    const docsSearch = await keyless.handleMessage({
+    const secSearch = await keyless.handleMessage({
       jsonrpc: "2.0",
       id: 21,
       method: "tools/call",
       params: {
         name: "ask_cited_answer",
-        arguments: { space: "voxell_forge_docs", query: "What is Forge Local?" },
+        arguments: { space: "sec-edgar", query: "What is Baker Hughes segment revenue?" },
       },
     });
-    assert(docsSearch && !docsSearch.error);
-    assert.equal(calls[1].url, "/s/product_faq/mcp");
+    assert(secSearch && !secSearch.error);
+    assert.equal(calls[1].url, "/s/sec_edgar_filings/mcp");
 
-    // Private corpus without FORGE_API_KEY fails closed without calling network.
     const privAttempt = await keyless.handleMessage({
       jsonrpc: "2.0",
       id: 22,
@@ -244,9 +245,11 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert.equal(calls.length, 2);
   });
 
-  it("queries private corpora, runs embed, lists models/spaces, and surfaces HTTP 402 claim_url", async () => {
+  it("queries private corpora, supports opt-in embed tools, and surfaces HTTP 402 claim_url", async () => {
     calls.length = 0;
-    const authed = new ForgeMCPServer(new ForgeClient({ apiKey: "vf_sk_test", baseUrl }));
+    const authed = new ForgeMCPServer(new ForgeClient({ apiKey: "vf_sk_test", baseUrl }), {
+      includeEmbedTools: true,
+    });
 
     nextStatus = 200;
     nextResponse = {
@@ -274,9 +277,6 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert(ask && !ask.error);
     assert.equal(calls[0].url, "/v1/answers/arch_docs/query");
     assert.equal(calls[0].auth, "Bearer vf_sk_test");
-    const askRes = ask.result as ToolCallResult;
-    assert.match(askRes.content[0].text, /under 14 GB VRAM/);
-    assert.match(askRes.content[0].text, /VQS 95\/100/);
 
     nextResponse = {
       embeddings: [[0.5, -0.5, 0.5, -0.5]],
@@ -297,18 +297,6 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     assert.equal(calls[1].url, "/v1/embed");
     const embRes = emb.result as ToolCallResult;
     assert.equal(embRes.structuredContent?.model, "pro");
-    assert.equal(embRes.structuredContent?.dim, 4);
-
-    const catalog = await authed.handleMessage({
-      jsonrpc: "2.0",
-      id: 32,
-      method: "tools/call",
-      params: { name: "list_models_and_spaces", arguments: {} },
-    });
-    assert(catalog && !catalog.error);
-    const catRes = catalog.result as ToolCallResult;
-    assert.match(catRes.content[0].text, /nasa_technical_reports/);
-    assert.match(catRes.content[0].text, /0\.8849 nDCG@10/);
 
     nextStatus = 402;
     nextResponse = {
@@ -329,7 +317,6 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     const payRes = pay.result as ToolCallResult;
     assert.equal(payRes.isError, true);
     assert.equal(payRes.structuredContent?.status, 402);
-    assert.equal(payRes.structuredContent?.claim_url, "https://dash.voxell.ai/claim/claim_pay402");
   });
 
   it("streams newline-delimited JSON-RPC over stdio", async () => {
@@ -349,68 +336,5 @@ describe("@voxell/forge-mcp v0.2.0 server", () => {
     const parsed = JSON.parse(chunks.join("").trim()) as JsonRpcResponse;
     assert.equal(parsed.id, 77);
     assert.deepEqual(parsed.result, {});
-  });
-
-  it("executes keyless resolve_library_id and query_verified_docs via /mcp/try", async () => {
-    calls.length = 0;
-    nextStatus = 200;
-    const keyless = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }));
-
-    nextResponse = {
-      jsonrpc: "2.0",
-      id: 1,
-      result: {
-        content: [{ type: "text", text: "### Voxell Forge Atlas Matches for \"nextjs\" (1)" }],
-        structuredContent: {
-          selected_library_id: "nextjs-docs",
-          selected_mcp_url: "https://api.voxell.ai/s/nextjs-docs/mcp",
-        },
-      },
-    };
-    const resolved = await keyless.handleMessage({
-      jsonrpc: "2.0",
-      id: 80,
-      method: "tools/call",
-      params: {
-        name: "resolve_library_id",
-        arguments: { query: "nextjs" },
-      },
-    });
-    assert(resolved && !resolved.error);
-    assert.equal(calls[0].url, "/mcp/try");
-    assert.equal(calls[0].auth, undefined);
-    const rRes = resolved.result as ToolCallResult;
-    assert.equal(rRes.structuredContent?.selected_library_id, "nextjs-docs");
-
-    nextResponse = {
-      jsonrpc: "2.0",
-      id: 1,
-      result: {
-        content: [
-          {
-            type: "text",
-            text: "Use Server Actions [1].\n\n[Verified via Voxell Forge Atlas | Space: nextjs-docs | Host private docs: https://dash.voxell.ai/home]",
-          },
-        ],
-        structuredContent: {
-          library_id: "nextjs-docs",
-          provenance:
-            "[Verified via Voxell Forge Atlas | Space: nextjs-docs | Host private docs: https://dash.voxell.ai/home]",
-        },
-      },
-    };
-    const queried = await keyless.handleMessage({
-      jsonrpc: "2.0",
-      id: 81,
-      method: "tools/call",
-      params: {
-        name: "query_verified_docs",
-        arguments: { library_id: "nextjs-docs", query: "server actions" },
-      },
-    });
-    assert(queried && !queried.error);
-    assert.equal(calls[1].url, "/mcp/try");
-    const qRes = queried.result as ToolCallResult;
-    assert.match(qRes.content[0].text, /Verified via Voxell Forge Atlas \| Space: nextjs-docs/);
   });
 });

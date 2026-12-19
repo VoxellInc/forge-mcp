@@ -1,7 +1,7 @@
-// Voxell Forge API client for @voxell/forge-mcp v0.2.0.
-// Supports keyless Agent X-Ray (/api/v1/agent/xray), keyless Retrieval Bake-Off
-// (/api/v1/agent/bakeoff), keyless Public Spaces (/s/{space}/mcp), private Answers
-// corpora (/v1/answers/{corpus}/query), and OpenAI-compatible embeddings (/v1/embed).
+// Voxell Forge API client for @voxell/forge-mcp v0.3.0.
+// Primary-Source Authority & Workspace MCP client supporting keyless Public Spaces
+// (/s/{space}/mcp), universal Atlas Space resolution (/mcp/try), keyless Contradiction
+// X-Ray audits (/api/v1/agent/xray), and authenticated workspace corpora (/v1/answers/{corpus}/query).
 
 export interface ForgeModel {
   id: string;
@@ -28,8 +28,7 @@ export interface PublicSpaceInfo {
   mcp_url: string;
 }
 
-// Advertised GA embedding models. Retired legacy aliases remain accepted by the backend
-// without being advertised to agents or users.
+// Advertised GA embedding models (opt-in via FORGE_MCP_ENABLE_EMBED=1 or SDK client).
 export const FORGE_MODELS: ForgeModel[] = [
   {
     id: "turbo",
@@ -58,9 +57,9 @@ export const FORGE_RERANK_TIERS: ForgeRerankTier[] = [
   {
     id: "max",
     description:
-      "Two-stage GPU dense retrieval with neural reranking and Coherence cross-document contradiction holds",
-    ndcg_at_10: 0.8849,
-    strict_at_1_pct: 75.93,
+      "Calibrated hybrid retrieval (IDF lexical recall + dense HNSW) with in-house neural reranking and Coherence contradiction holds (87% answer@1, 95% answer@3 across 800 certified questions)",
+    ndcg_at_10: 0.847,
+    strict_at_1_pct: 86.7,
     conflicts_endpoint: "GET /v1/answers/{corpus}/conflicts",
   },
 ];
@@ -71,25 +70,9 @@ export function buildPublicSpaces(baseUrl = "https://api.voxell.ai"): PublicSpac
   const clean = baseUrl.replace(/\/+$/, "");
   return [
     {
-      id: "voxell_forge_docs",
-      slug: "product_faq",
-      label: "Voxell Forge Product & Support Documentation",
-      keyless: true,
-      default: false,
-      mcp_url: `${clean}/s/product_faq/mcp`,
-    },
-    {
-      id: "nasa_technical_reports",
-      slug: "nasa_technical_reports",
-      label: "NASA Technical Reports (1,210 documents)",
-      keyless: true,
-      default: true,
-      mcp_url: `${clean}/s/nasa_technical_reports/mcp`,
-    },
-    {
-      id: "sec_edgar",
+      id: "sec_edgar_filings",
       slug: "sec_edgar_filings",
-      label: "SEC EDGAR Filings (2,010 documents)",
+      label: "SEC EDGAR Filings (2,010 filings, 183,955 passages, 93.5% answer@1)",
       keyless: true,
       default: false,
       mcp_url: `${clean}/s/sec_edgar_filings/mcp`,
@@ -97,18 +80,34 @@ export function buildPublicSpaces(baseUrl = "https://api.voxell.ai"): PublicSpac
     {
       id: "uspto_patents",
       slug: "uspto_patents",
-      label: "USPTO Patents (4,008 documents)",
+      label: "USPTO Granted Patents (4,008 patents, 378,252 passages, 90.0% answer@1)",
       keyless: true,
       default: false,
       mcp_url: `${clean}/s/uspto_patents/mcp`,
     },
     {
-      id: "arxiv_papers",
+      id: "nasa_technical_reports",
+      slug: "nasa_technical_reports",
+      label: "NASA Technical Reports (1,210 reports, 378,725 passages, 78.4% answer@1)",
+      keyless: true,
+      default: true,
+      mcp_url: `${clean}/s/nasa_technical_reports/mcp`,
+    },
+    {
+      id: "industry_technical_papers",
       slug: "industry_technical_papers",
-      label: "arXiv Technical Papers (589 documents)",
+      label: "arXiv Technical Papers (589 papers, 39,953 passages, 85.0% answer@1)",
       keyless: true,
       default: false,
       mcp_url: `${clean}/s/industry_technical_papers/mcp`,
+    },
+    {
+      id: "voxell_forge_docs",
+      slug: "product_faq",
+      label: "Voxell Forge Product & Architecture Documentation",
+      keyless: true,
+      default: false,
+      mcp_url: `${clean}/s/product_faq/mcp`,
     },
   ];
 }
@@ -116,10 +115,25 @@ export function buildPublicSpaces(baseUrl = "https://api.voxell.ai"): PublicSpac
 const SPACE_ALIASES: Record<string, string> = {
   voxell_forge_docs: "product_faq",
   forge_docs: "product_faq",
+  sec: "sec_edgar_filings",
   sec_edgar: "sec_edgar_filings",
+  "sec-edgar": "sec_edgar_filings",
   sec_filings: "sec_edgar_filings",
+  "sec-filings": "sec_edgar_filings",
+  uspto: "uspto_patents",
+  "uspto-patents": "uspto_patents",
+  patents: "uspto_patents",
+  nasa: "nasa_technical_reports",
+  "nasa-reports": "nasa_technical_reports",
+  nasa_reports: "nasa_technical_reports",
+  arxiv: "industry_technical_papers",
   arxiv_papers: "industry_technical_papers",
+  "arxiv-papers": "industry_technical_papers",
   arxiv_technical_papers: "industry_technical_papers",
+  nist: "nist-ai-rmf",
+  hipaa: "hipaa-security-rule",
+  soc2: "soc2-trust-criteria",
+  owasp: "owasp-llm-top-10",
 };
 
 const SPACE_RE = /^[a-z0-9][a-z0-9_-]{1,126}[a-z0-9]$/;
@@ -129,14 +143,14 @@ export function resolveSpaceSlug(value: string): string {
   const trimmed = value.trim().toLowerCase();
   const mapped = SPACE_ALIASES[trimmed] ?? trimmed;
   if (!SPACE_RE.test(mapped)) {
-    throw new Error("space must be a valid Space slug (lowercase letters, digits, '-' or '_')");
+    throw new Error("Invalid argument 'space': must be a valid Space slug (lowercase letters, digits, '-' or '_')");
   }
   return mapped;
 }
 
 export function validateCorpusId(value: unknown): string {
   if (typeof value !== "string" || !CORPUS_RE.test(value.trim())) {
-    throw new Error("corpus must match /^[a-z0-9_-]{1,27}$/");
+    throw new Error("Invalid argument 'corpus': must match /^[a-z0-9_-]{1,27}$/");
   }
   return value.trim();
 }
@@ -265,23 +279,22 @@ export function parsePaymentRequired(
 /** Accept a string or string[] (from `input` or `texts`); reject empties or non-strings. */
 export function normalizeTexts(input: unknown): string[] {
   if (typeof input === "string") {
-    if (input.length === 0) throw new Error("input text must not be empty");
+    if (input.trim().length === 0) throw new Error("Invalid argument 'input': text must not be empty");
     return [input];
   }
   if (Array.isArray(input)) {
-    if (input.length === 0) throw new Error("input array must not be empty");
+    if (input.length === 0) throw new Error("Invalid argument 'input': array must not be empty");
     for (const t of input) {
-      if (typeof t !== "string" || t.length === 0) {
-        throw new Error("every input item must be a non-empty string");
+      if (typeof t !== "string" || t.trim().length === 0) {
+        throw new Error("Invalid argument 'input': every item must be a non-empty string");
       }
     }
     return input as string[];
   }
-  throw new Error("input must be a string or array of strings");
+  throw new Error("Invalid argument 'input': must be a string or array of strings");
 }
 
-/** Build the /v1/embed request body. Defaults: model=turbo, input_type=document.
- *  Transparently forwards legacy model aliases (such as "ultra") to the backend. */
+/** Build the /v1/embed request body. Defaults: model=turbo, input_type=document. */
 export function buildEmbedBody(args: EmbedArgs): EmbedBody {
   const texts = normalizeTexts(args.input ?? args.texts);
   const rawModel = typeof args.model === "string" ? args.model.trim().toLowerCase() : "";
@@ -319,14 +332,16 @@ export function parseEmbedResponse(raw: unknown, requestedModel: string): EmbedR
 
 export function normalizeAgentDocuments(docs: unknown): AgentDocumentInput[] {
   if (!Array.isArray(docs) || docs.length === 0) {
-    throw new Error("documents must be a non-empty array of up to 10 documents");
+    throw new Error("Invalid argument 'documents': must be a non-empty array of up to 10 documents");
   }
   if (docs.length > 10) {
-    throw new Error("documents accepts at most 10 items per keyless audit");
+    throw new Error("Invalid argument 'documents': accepts at most 10 items per audit");
   }
   return docs.map((item, idx) => {
-    if (!item || typeof item !== "object") {
-      throw new Error(`documents[${idx}] must be an object with {name, text}, {title, content}, or {url}`);
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error(
+        `Invalid argument 'documents[${idx}]': must be an object with {name, text}, {title, content}, or {url}`,
+      );
     }
     const d = item as Record<string, unknown>;
     const out: AgentDocumentInput = {};
@@ -336,7 +351,9 @@ export function normalizeAgentDocuments(docs: unknown): AgentDocumentInput[] {
     if (typeof d.text === "string" && d.text.trim()) out.text = d.text.trim();
     if (typeof d.url === "string" && d.url.trim()) out.url = d.url.trim();
     if (!out.content && !out.text && !out.url) {
-      throw new Error(`documents[${idx}] must provide text, content, or a public HTTPS url`);
+      throw new Error(
+        `Invalid argument 'documents[${idx}]': must provide text, content, or a public HTTPS url`,
+      );
     }
     return out;
   });
@@ -359,7 +376,7 @@ export class ForgeClient {
     this.apiKey = (opts.apiKey ?? "").trim();
     this.baseUrl = (opts.baseUrl || "https://api.voxell.ai").replace(/\/+$/, "");
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.2.1";
+    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.3.0";
   }
 
   private buildHeaders(includeAuth: boolean): Record<string, string> {
@@ -377,7 +394,7 @@ export class ForgeClient {
   private async postJson(path: string, body: unknown, requireKey: boolean): Promise<unknown> {
     if (requireKey && !this.apiKey) {
       throw new ForgeError(
-        "FORGE_API_KEY is not set. Create a free key at https://dash.voxell.ai/keys (Turbo 1024d is free forever, no card) or use keyless tools (forge_xray_audit, forge_bakeoff_compare, search_verified_docs, ask_cited_answer).",
+        "FORGE_API_KEY is not set. Create a free workspace key at https://dash.voxell.ai/keys or omit 'corpus' to query public Spaces (sec_edgar_filings, uspto_patents, nasa_technical_reports, industry_technical_papers).",
         401,
       );
     }
@@ -453,7 +470,7 @@ export class ForgeClient {
       ? args.queries.filter((q): q is string => typeof q === "string" && q.trim().length > 0).map((q) => q.trim())
       : [];
     if (!query && queries.length === 0) {
-      throw new Error("Provide query (string) or queries (non-empty string array) for forge_bakeoff_compare");
+      throw new Error("Invalid argument 'query': provide query (string) or queries (non-empty string array)");
     }
     const payload: Record<string, unknown> = {};
     if (query) payload.query = query;

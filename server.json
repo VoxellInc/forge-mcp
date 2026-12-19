@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.voxell/forge",
-  "title": "Voxell Forge (Cited Answers, Contradiction X-Ray & Embeddings)",
-  "description": "Verified docs & compliance resolver, cited answers, contradiction X-Ray audits, and embeddings.",
-  "version": "0.2.2",
+  "title": "Voxell Forge (Primary-Source Filings, Patents, Spaces & Contradiction X-Ray)",
+  "description": "Cited retrieval over SEC EDGAR, USPTO patents, NASA reports, compliance standards, and Spaces.",
+  "version": "0.3.0",
   "icons": [
     {
       "src": "https://voxell.ai/favicon-64.png",
@@ -17,29 +17,37 @@
     "url": "https://github.com/VoxellInc/forge-mcp",
     "source": "github"
   },
-  "websiteUrl": "https://voxell.ai/forge/",
+  "websiteUrl": "https://voxell.ai/mcp/",
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://api.voxell.ai/mcp/try"
+      "url": "https://api.voxell.ai/mcp"
     },
     {
       "type": "streamable-http",
-      "url": "https://api.voxell.ai/mcp"
+      "url": "https://voxell.ai/s/sec_edgar_filings/mcp"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://voxell.ai/s/uspto_patents/mcp"
+    },
+    {
+      "type": "streamable-http",
+      "url": "https://voxell.ai/s/nasa_technical_reports/mcp"
     }
   ],
   "packages": [
     {
       "registryType": "npm",
       "identifier": "@voxell/forge-mcp",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "FORGE_API_KEY",
-          "description": "Optional Forge or ZeroClick API key (omit for keyless X-Ray audits, bake-offs, and public Atlas Spaces; Turbo 1024d is free forever).",
+          "description": "Optional Forge workspace API key from https://dash.voxell.ai/keys (omit for keyless SEC EDGAR, USPTO patents, NASA reports, compliance Spaces, and X-Ray audits).",
           "isRequired": false,
           "format": "string",
           "isSecret": true
