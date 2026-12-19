@@ -1,5 +1,3 @@
-// Smoke test of the shipped CLI entrypoint (dist/src/cli.js) launched through a symlink,
-// matching how npx and node_modules/.bin shims invoke @voxell/forge-mcp with zero API key.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,10 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// Compiled test runs from dist/test/stdio.test.js; shipped CLI is at dist/src/cli.js.
 const bin = join(here, "..", "src", "cli.js");
 
-test("stdio(symlink): starts keylessly and serves initialize + tools/list + list_models_and_spaces", async () => {
+test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool surface", async () => {
   assert.ok(existsSync(bin), `Expected compiled CLI at ${bin}`);
   const dir = mkdtempSync(join(tmpdir(), "forge-mcp-bin-"));
   const link = join(dir, "forge-mcp");
@@ -20,7 +17,7 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
 
   try {
     const child = spawn(process.execPath, [link], {
-      env: { PATH: process.env.PATH ?? "" }, // deliberately zero FORGE_API_KEY
+      env: { PATH: process.env.PATH ?? "" },
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -58,7 +55,7 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "list_models_and_spaces", arguments: {} },
+        params: { name: "search_verified_docs", arguments: { unknown_arg: 123 } },
       }) + "\n",
     );
     child.stdin.end();
@@ -70,31 +67,23 @@ test("stdio(symlink): starts keylessly and serves initialize + tools/list + list
 
     assert.equal(lines.length, 3);
     const initResp = JSON.parse(lines[0]) as { result: { serverInfo: { version: string } } };
-    assert.equal(initResp.result.serverInfo.version, "0.2.1");
+    assert.equal(initResp.result.serverInfo.version, "0.3.0");
 
     const listResp = JSON.parse(lines[1]) as { result: { tools: Array<{ name: string }> } };
     assert.deepEqual(
       listResp.result.tools.map((t) => t.name),
       [
-        "forge_xray_audit",
-        "forge_bakeoff_compare",
-        "search_verified_docs",
-        "ask_cited_answer",
-        "embed",
-        "list_models_and_spaces",
         "resolve_library_id",
         "query_verified_docs",
+        "search_verified_docs",
+        "ask_cited_answer",
+        "forge_xray_audit",
       ],
     );
 
-    const callResp = JSON.parse(lines[2]) as {
-      result: { structuredContent: { models: Array<{ id: string }>; public_spaces: Array<{ id: string }> } };
-    };
-    assert.deepEqual(
-      callResp.result.structuredContent.models.map((m) => m.id),
-      ["turbo", "preon", "pro"],
-    );
-    assert.equal(callResp.result.structuredContent.public_spaces.length, 5);
+    const badResp = JSON.parse(lines[2]) as { result: { isError: boolean; content: Array<{ text: string }> } };
+    assert.equal(badResp.result.isError, true);
+    assert.match(badResp.result.content[0].text, /unknown_arg/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

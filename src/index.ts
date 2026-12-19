@@ -6,6 +6,7 @@ import {
   ForgeClient,
   PaymentRequiredError,
   buildPublicSpaces,
+  resolveSpaceSlug,
   type AgentDocumentInput,
 } from "./forge.js";
 
@@ -26,10 +27,13 @@ export {
 } from "./forge.js";
 
 export const SERVER_NAME = "@voxell/forge-mcp";
-export const SERVER_VERSION = "0.2.1";
-export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/forge/)";
+export const SERVER_VERSION = "0.3.0";
+export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/retrieval/)";
 export const SERVER_INSTRUCTIONS =
-  "Voxell Forge MCP v0.2.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified framework, cloud, and compliance documentation Spaces (Next.js, Tailwind, Cloudflare Workers, Stripe, Google ADK, HIPAA, NIST AI RMF, EU AI Act, SOC2, Voxell Forge), forge_xray_audit to scan documents or public HTTPS URLs for factual contradictions and Aggarwal GEO citation readiness, forge_bakeoff_compare to compare baseline cosine retrieval against Forge C_corpus conditioning and Play 1 AMQ filtering, search_verified_docs or ask_cited_answer over public Spaces or private corpora (with FORGE_API_KEY), list_models_and_spaces to inspect models and public Spaces, and embed to generate Turbo (1024d, $0 sandbox), Preon (384d, $0.04/1M), or Pro (2560d MRL, $0.12/1M) vectors.";
+  "Voxell Forge MCP v0.3.0 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified primary-source and compliance Spaces (SEC EDGAR filings, USPTO patents, NASA technical reports, arXiv technical papers, NIST AI RMF, HIPAA Security Rule, EU AI Act, SOC 2, OWASP LLM Top 10, Voxell Forge docs), search_verified_docs or ask_cited_answer for cited retrieval over public Spaces or private workspace corpora (with FORGE_API_KEY), and forge_xray_audit to audit local documents or public HTTPS URLs for cross-document contradictions.";
+
+const EMBED_SERVER_INSTRUCTIONS =
+  `${SERVER_INSTRUCTIONS} When vector tools are enabled, call list_models_and_spaces to inspect embedding tiers and embed to generate Turbo (1024d), Preon (384d), or Pro (2560d) vectors.`;
 
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
 
@@ -59,6 +63,23 @@ export interface ToolAnnotations {
   openWorldHint?: boolean;
 }
 
+export interface PropertySchema {
+  type?: "string" | "integer" | "array" | "object";
+  description?: string;
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  enum?: string[];
+  items?: PropertySchema;
+  properties?: Record<string, PropertySchema>;
+  required?: string[];
+  additionalProperties?: boolean;
+  oneOf?: PropertySchema[];
+}
+
 export interface ToolDefinition {
   name: string;
   title: string;
@@ -66,7 +87,7 @@ export interface ToolDefinition {
   annotations: ToolAnnotations;
   inputSchema: {
     type: "object";
-    properties: Record<string, unknown>;
+    properties: Record<string, PropertySchema>;
     required?: string[];
     additionalProperties?: boolean;
   };
@@ -80,52 +101,12 @@ export interface ToolCallResult {
 
 export const TOOLS: ToolDefinition[] = [
   {
-    name: "forge_xray_audit",
-    title: "Audit Documents or URLs for Contradictions & GEO Citation Readiness",
+    name: "resolve_library_id",
+    title: "Resolve Primary-Source Corpus, Compliance Standard, or Space ID",
     description:
-      "Keyless audit via POST https://api.voxell.ai/api/v1/agent/xray. Audits up to 10 documents or public HTTPS URLs for cross-document factual contradictions, RAG readiness score, Aggarwal GEO citation density, and Token Firewall deflation. Returns scores, top findings, and a 24h claim_url.",
+      "Zero-auth resolver. Matches primary-source, compliance, or documentation names (for example 'sec edgar', 'uspto patents', 'nasa', 'arxiv', 'nist ai rmf', 'hipaa', 'eu ai act', 'soc2', 'owasp', 'voxell') against indexed public Voxell Forge Spaces, returning Space slug (library_id), title, doc_count, active_conflicts, and /s/{slug}/mcp URL.",
     annotations: {
-      title: "Audit Documents or URLs for Contradictions & GEO Citation Readiness",
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true,
-    },
-    inputSchema: {
-      type: "object",
-      properties: {
-        documents: {
-          type: "array",
-          maxItems: 10,
-          description:
-            "Up to 10 documents ({name, text}, {title, content}, or public HTTPS {url}) to audit.",
-          items: {
-            type: "object",
-            properties: {
-              name: { type: "string", description: "Document filename or identifier." },
-              title: { type: "string", description: "Optional alias for document name." },
-              text: { type: "string", description: "Inline document text." },
-              content: { type: "string", description: "Optional alias for inline document text." },
-              url: { type: "string", description: "Public HTTPS URL to fetch and audit." },
-            },
-          },
-        },
-        corpus_name: {
-          type: "string",
-          description: "Optional slug for the generated /llms.txt preview.",
-        },
-      },
-      required: ["documents"],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "forge_bakeoff_compare",
-    title: "Compare Baseline Cosine vs Voxell Forge Conditioned Retrieval",
-    description:
-      "Keyless retrieval bake-off via POST https://api.voxell.ai/api/v1/agent/bakeoff. Runs side-by-side vanilla unconditioned cosine vs Voxell Forge 5-Stage SOTA (C_corpus dialect conditioning, Play 1 AMQ entity filtering, hybrid RRF, 0.8849 neural reranking, and Context Firewall span pruning).",
-    annotations: {
-      title: "Compare Baseline Cosine vs Voxell Forge Conditioned Retrieval",
+      title: "Resolve Primary-Source Corpus, Compliance Standard, or Space ID",
       readOnlyHint: true,
       destructiveHint: false,
       idempotentHint: true,
@@ -136,34 +117,64 @@ export const TOOLS: ToolDefinition[] = [
       properties: {
         query: {
           type: "string",
-          description: "Single evaluation query to run against both pipelines (or pass queries).",
-        },
-        queries: {
-          type: "array",
-          maxItems: 5,
-          items: { type: "string" },
-          description: "Up to 5 evaluation queries to compare side by side.",
-        },
-        documents: {
-          type: "array",
-          maxItems: 10,
+          minLength: 1,
+          maxLength: 500,
           description:
-            "Optional inline documents ([{name, text}] or [{title, content}]). Uses built-in benchmark passages or claim_id when omitted.",
-          items: {
-            type: "object",
-            properties: {
-              name: { type: "string" },
-              title: { type: "string" },
-              text: { type: "string" },
-              content: { type: "string" },
-            },
-          },
+            "Corpus, regulatory standard, or Space name to resolve (for example 'sec edgar', 'uspto patents', 'nasa', 'hipaa', 'eu ai act', 'soc2').",
         },
-        claim_id: {
+        libraryName: {
           type: "string",
-          description: "Optional claim_<id> returned by forge_xray_audit.",
+          minLength: 1,
+          maxLength: 500,
+          description: "Optional alias for query (Context7 client compatibility).",
         },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "query_verified_docs",
+    title: "Query Verified Primary-Source or Compliance Space",
+    description:
+      "Zero-auth cited retrieval and grounded answer generation over any public Voxell Forge Space resolved by resolve_library_id (calibrated hybrid recall + in-house neural reranking + Coherence conflict check).",
+    annotations: {
+      title: "Query Verified Primary-Source or Compliance Space",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        library_id: {
+          type: "string",
+          minLength: 2,
+          maxLength: 128,
+          description:
+            "Public Space slug returned by resolve_library_id (for example 'sec_edgar_filings', 'uspto_patents', 'nasa_technical_reports', 'hipaa-security-rule', or 'voxell_forge_docs').",
+        },
+        query: {
+          type: "string",
+          minLength: 1,
+          maxLength: 2000,
+          description:
+            "Filing question, patent claim query, technical specification, or compliance control to verify.",
+        },
+        topic: {
+          type: "string",
+          minLength: 1,
+          maxLength: 500,
+          description: "Optional alias for query.",
+        },
+        top_k: {
+          type: "integer",
+          minimum: 1,
+          maximum: 20,
+          description: "Maximum number of verified passages to retrieve (default 5, max 20).",
+        },
+      },
+      required: ["library_id", "query"],
       additionalProperties: false,
     },
   },
@@ -171,7 +182,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "search_verified_docs",
     title: "Search Verified Documentation Passages",
     description:
-      "Search verified passages with exact source citations. Queries your private corpus when corpus and FORGE_API_KEY are set, or queries any public Space keylessly via https://api.voxell.ai/s/{space}/mcp (defaults to space 'nasa_technical_reports' when keyless; also supports 'voxell_forge_docs', 'sec_edgar', 'uspto_patents', and 'arxiv_papers').",
+      "Search verified passages with exact source citations. Queries your private workspace corpus when corpus and FORGE_API_KEY are set, or queries any public Space keylessly via https://api.voxell.ai/s/{space}/mcp (defaults to 'nasa_technical_reports' when keyless; supports 'sec_edgar_filings', 'uspto_patents', 'industry_technical_papers', and 'voxell_forge_docs').",
     annotations: {
       title: "Search Verified Documentation Passages",
       readOnlyHint: true,
@@ -184,22 +195,28 @@ export const TOOLS: ToolDefinition[] = [
       properties: {
         query: {
           type: "string",
-          description: "Search query, API symbol, policy rule, or technical concept to verify.",
+          minLength: 1,
+          maxLength: 2000,
+          description: "Search query, filing reference, patent claim term, or technical question to verify.",
         },
         corpus: {
           type: "string",
+          minLength: 1,
+          maxLength: 128,
           description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY).",
         },
         space: {
           type: "string",
+          minLength: 2,
+          maxLength: 128,
           description:
             "Public or authorized Space slug (works keylessly; defaults to 'nasa_technical_reports' when corpus is omitted).",
         },
         top_k: {
           type: "integer",
           minimum: 1,
-          maximum: 50,
-          description: "Maximum number of verified passages to return (default 5).",
+          maximum: 20,
+          description: "Maximum number of verified passages to return (default 5, max 20).",
         },
       },
       required: ["query"],
@@ -210,7 +227,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "ask_cited_answer",
     title: "Ask Grounded Answer with Inline Citations",
     description:
-      "Synthesize a grounded answer strictly from verified source passages with numbered inline citations. Supports private corpora (with FORGE_API_KEY) or keyless public Spaces (defaults to 'nasa_technical_reports' when corpus is omitted).",
+      "Synthesize a grounded answer strictly from verified source passages with numbered inline citations. Supports private workspace corpora (with FORGE_API_KEY) or keyless public Spaces (defaults to 'nasa_technical_reports' when corpus is omitted).",
     annotations: {
       title: "Ask Grounded Answer with Inline Citations",
       readOnlyHint: true,
@@ -223,22 +240,28 @@ export const TOOLS: ToolDefinition[] = [
       properties: {
         query: {
           type: "string",
+          minLength: 1,
+          maxLength: 2000,
           description: "Question to answer strictly from verified source passages.",
         },
         corpus: {
           type: "string",
+          minLength: 1,
+          maxLength: 128,
           description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY).",
         },
         space: {
           type: "string",
+          minLength: 2,
+          maxLength: 128,
           description:
             "Public or authorized Space slug (works keylessly; defaults to 'nasa_technical_reports' when corpus is omitted).",
         },
         top_k: {
           type: "integer",
           minimum: 1,
-          maximum: 50,
-          description: "Maximum number of passages used to ground the answer (default 5).",
+          maximum: 20,
+          description: "Maximum number of passages used to ground the answer (default 5, max 20).",
         },
       },
       required: ["query"],
@@ -246,10 +269,58 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   {
+    name: "forge_xray_audit",
+    title: "Audit Documents or URLs for Contradictions & RAG Readiness",
+    description:
+      "Keyless audit via POST https://api.voxell.ai/api/v1/agent/xray. Audits up to 10 documents or public HTTPS URLs for cross-document factual contradictions, RAG readiness score, and citation density. Returns scores, findings, and a 24h claim_url.",
+    annotations: {
+      title: "Audit Documents or URLs for Contradictions & RAG Readiness",
+      readOnlyHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        documents: {
+          type: "array",
+          minItems: 1,
+          maxItems: 10,
+          description:
+            "1 to 10 documents ({name, text}, {title, content}, or public HTTPS {url}) to audit.",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1, maxLength: 256, description: "Document filename or identifier." },
+              title: { type: "string", minLength: 1, maxLength: 256, description: "Optional alias for document name." },
+              text: { type: "string", minLength: 1, maxLength: 200000, description: "Inline document text." },
+              content: { type: "string", minLength: 1, maxLength: 200000, description: "Optional alias for inline document text." },
+              url: { type: "string", minLength: 8, maxLength: 2048, description: "Public HTTPS URL to fetch and audit." },
+            },
+            additionalProperties: false,
+          },
+        },
+        corpus_name: {
+          type: "string",
+          minLength: 1,
+          maxLength: 128,
+          description: "Optional slug for the generated /llms.txt preview.",
+        },
+      },
+      required: ["documents"],
+      additionalProperties: false,
+    },
+  },
+];
+
+// Opt-in vector SDK tools (enabled via FORGE_MCP_ENABLE_EMBED=1 or { includeEmbedTools: true }).
+export const EMBED_TOOLS: ToolDefinition[] = [
+  {
     name: "embed",
     title: "Generate Turbo, Preon, or Pro Embeddings",
     description:
-      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens, Smart Dictionary paid default), and 'pro' (2560d, $0.12/1M tokens, Matryoshka truncation 256..2560).",
+      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens), and 'pro' (2560d, $0.12/1M tokens, Matryoshka truncation 256..2560).",
     annotations: {
       title: "Generate Turbo, Preon, or Pro Embeddings",
       readOnlyHint: true,
@@ -261,20 +332,22 @@ export const TOOLS: ToolDefinition[] = [
       type: "object",
       properties: {
         input: {
-          oneOf: [{ type: "string" }, { type: "array", items: { type: "string" } }],
+          oneOf: [
+            { type: "string", minLength: 1, maxLength: 100000 },
+            { type: "array", minItems: 1, maxItems: 128, items: { type: "string", minLength: 1, maxLength: 100000 } },
+          ],
           description: "A non-empty string or array of strings to embed.",
         },
         model: {
           type: "string",
-          description:
-            "Embedding tier: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens, paid default), or 'pro' (2560d, $0.12/1M tokens, MRL 256..2560).",
+          enum: ["turbo", "preon", "pro"],
+          description: "Embedding tier: 'turbo' (1024d), 'preon' (384d), or 'pro' (2560d).",
         },
         dim: {
           type: "integer",
           minimum: 1,
           maximum: 4096,
-          description:
-            "Optional Matryoshka (MRL) output dimension (for example 256, 512, 1024, or 2560), re-normalized.",
+          description: "Optional Matryoshka output dimension (for example 256, 512, 1024, or 2560).",
         },
         input_type: {
           type: "string",
@@ -290,7 +363,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "list_models_and_spaces",
     title: "List Voxell Forge Models, Reranking Tiers, and Public Spaces",
     description:
-      "List active Voxell Forge embedding tiers ('turbo' 1024d free sandbox, 'preon' 384d $0.04/1M, 'pro' 2560d $0.12/1M MRL), 'max' two-stage neural reranking (0.8849 nDCG@10, 75.93% Strict@1), and keyless public Spaces ('voxell_forge_docs', 'nasa_technical_reports', 'sec_edgar', 'uspto_patents', 'arxiv_papers'). Works with zero API key.",
+      "List active Voxell Forge embedding tiers, calibrated reranking, and keyless public Spaces. Works with zero API key.",
     annotations: {
       title: "List Voxell Forge Models, Reranking Tiers, and Public Spaces",
       readOnlyHint: true,
@@ -304,82 +377,165 @@ export const TOOLS: ToolDefinition[] = [
       additionalProperties: false,
     },
   },
-  {
-    name: "resolve_library_id",
-    title: "Resolve Library, Framework, or Compliance Standard ID",
-    description:
-      "Zero-auth Context7-compatible resolver. Fuzzy-matches natural language library, framework, cloud, or compliance standard names (for example 'nextjs', 'tailwind', 'cloudflare workers', 'stripe', 'vertex', 'google adk', 'hipaa', 'nist', 'eu ai act', 'voxell') against all indexed public Voxell Forge Atlas Spaces, returning matching Space slug (library_id), title, doc_count, active_conflicts, and /s/{slug}/mcp URL.",
-    annotations: {
-      title: "Resolve Library, Framework, or Compliance Standard ID",
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: {
-          type: "string",
-          description:
-            "Natural language library, framework, SDK, or compliance standard name to resolve.",
-        },
-        libraryName: {
-          type: "string",
-          description: "Optional alias for query (Context7 client compatibility).",
-        },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: "query_verified_docs",
-    title: "Query Verified Library or Compliance Documentation",
-    description:
-      "Zero-auth cited retrieval and grounded answer generation over any public Voxell Forge Atlas Space resolved by resolve_library_id (CP-5A Pro 2560d + 0.8849 Max rerank + Coherence cross-page conflict check).",
-    annotations: {
-      title: "Query Verified Library or Compliance Documentation",
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-    inputSchema: {
-      type: "object",
-      properties: {
-        library_id: {
-          type: "string",
-          description:
-            "Public Space slug returned by resolve_library_id (for example 'nextjs-docs', 'tailwind-css', 'cloudflare-workers', 'hipaa-security-rule', or 'voxell_forge_docs').",
-        },
-        query: {
-          type: "string",
-          description:
-            "Specific API symbol, configuration question, error string, or compliance control to verify.",
-        },
-        topic: {
-          type: "string",
-          description: "Optional alias for query.",
-        },
-        top_k: {
-          type: "integer",
-          minimum: 1,
-          maximum: 20,
-          description: "Maximum number of verified passages to retrieve (default 5, max 20).",
-        },
-      },
-      required: ["library_id", "query"],
-      additionalProperties: false,
-    },
-  },
 ];
 
-function validateTopK(value: unknown): number | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 50) {
-    throw new Error("top_k must be an integer between 1 and 50");
+function validatePropertyValue(propName: string, value: unknown, schema: PropertySchema): void {
+  if (value === null) {
+    throw new Error(`Invalid argument '${propName}': null is not allowed`);
   }
-  return value;
+
+  if (schema.oneOf && schema.oneOf.length > 0) {
+    let lastErr: Error | undefined;
+    for (const branch of schema.oneOf) {
+      try {
+        validatePropertyValue(propName, value, branch);
+        return;
+      } catch (e) {
+        lastErr = e instanceof Error ? e : new Error(String(e));
+      }
+    }
+    throw lastErr ?? new Error(`Invalid argument '${propName}': did not match allowed schema`);
+  }
+
+  switch (schema.type) {
+    case "string": {
+      if (typeof value !== "string") {
+        throw new Error(`Invalid argument '${propName}': expected a string, got ${typeof value}`);
+      }
+      if (value.includes("\0")) {
+        throw new Error(`Invalid argument '${propName}': NUL byte is not allowed`);
+      }
+      const trimmed = value.trim();
+      if ((schema.minLength ?? 1) > 0 && trimmed.length < (schema.minLength ?? 1)) {
+        throw new Error(`Invalid argument '${propName}': must be a non-empty string of at least ${schema.minLength ?? 1} character(s)`);
+      }
+      if (schema.maxLength !== undefined && value.length > schema.maxLength) {
+        throw new Error(`Invalid argument '${propName}': exceeds maximum length of ${schema.maxLength} characters`);
+      }
+      if (schema.enum && !schema.enum.includes(value)) {
+        throw new Error(`Invalid argument '${propName}': must be one of ${schema.enum.join(", ")}`);
+      }
+      return;
+    }
+    case "integer": {
+      if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
+        throw new Error(`Invalid argument '${propName}': expected an integer`);
+      }
+      if (schema.minimum !== undefined && value < schema.minimum) {
+        throw new Error(`Invalid argument '${propName}': must be >= ${schema.minimum}`);
+      }
+      if (schema.maximum !== undefined && value > schema.maximum) {
+        throw new Error(`Invalid argument '${propName}': must be <= ${schema.maximum}`);
+      }
+      return;
+    }
+    case "array": {
+      if (!Array.isArray(value)) {
+        throw new Error(`Invalid argument '${propName}': expected an array`);
+      }
+      if (schema.minItems !== undefined && value.length < schema.minItems) {
+        throw new Error(`Invalid argument '${propName}': requires at least ${schema.minItems} item(s)`);
+      }
+      if (schema.maxItems !== undefined && value.length > schema.maxItems) {
+        throw new Error(`Invalid argument '${propName}': accepts at most ${schema.maxItems} item(s)`);
+      }
+      if (schema.items) {
+        for (let i = 0; i < value.length; i++) {
+          validatePropertyValue(`${propName}[${i}]`, value[i], schema.items);
+        }
+      }
+      return;
+    }
+    case "object": {
+      if (typeof value !== "object" || Array.isArray(value)) {
+        throw new Error(`Invalid argument '${propName}': expected a JSON object`);
+      }
+      const obj = value as Record<string, unknown>;
+      const props = schema.properties ?? {};
+      if (schema.additionalProperties === false) {
+        for (const k of Object.keys(obj)) {
+          if (!Object.prototype.hasOwnProperty.call(props, k)) {
+            throw new Error(`Invalid argument '${propName}.${k}': unknown property`);
+          }
+        }
+      }
+      if (schema.required) {
+        for (const reqKey of schema.required) {
+          if (!Object.prototype.hasOwnProperty.call(obj, reqKey) || obj[reqKey] === undefined || obj[reqKey] === null) {
+            throw new Error(`Missing required argument '${propName}.${reqKey}'`);
+          }
+        }
+      }
+      for (const [k, v] of Object.entries(obj)) {
+        if (v !== undefined && Object.prototype.hasOwnProperty.call(props, k)) {
+          validatePropertyValue(`${propName}.${k}`, v, props[k]);
+        }
+      }
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+export function validateToolArguments(tool: ToolDefinition, rawArgs: unknown): Record<string, unknown> {
+  if (rawArgs === undefined) {
+    rawArgs = {};
+  }
+  if (rawArgs === null || typeof rawArgs !== "object" || Array.isArray(rawArgs)) {
+    throw new Error(`Invalid arguments for '${tool.name}': expected a JSON object`);
+  }
+  const args = rawArgs as Record<string, unknown>;
+  const schema = tool.inputSchema;
+
+  if (schema.additionalProperties === false) {
+    for (const key of Object.keys(args)) {
+      if (!Object.prototype.hasOwnProperty.call(schema.properties, key)) {
+        const allowed = Object.keys(schema.properties);
+        throw new Error(
+          `Invalid argument '${key}' for '${tool.name}': unknown parameter (allowed: ${allowed.length > 0 ? allowed.join(", ") : "none"})`,
+        );
+      }
+    }
+  }
+
+  if (schema.required) {
+    for (const reqKey of schema.required) {
+      if (!Object.prototype.hasOwnProperty.call(args, reqKey) || args[reqKey] === undefined || args[reqKey] === null) {
+        throw new Error(`Missing required argument '${reqKey}' for '${tool.name}'`);
+      }
+    }
+  }
+
+  for (const [key, val] of Object.entries(args)) {
+    if (val === undefined) continue;
+    const propSchema = schema.properties[key];
+    if (propSchema) {
+      validatePropertyValue(key, val, propSchema);
+    }
+  }
+
+  if (tool.name === "forge_xray_audit") {
+    const docs = args.documents as Array<Record<string, unknown>>;
+    docs.forEach((d, idx) => {
+      if (typeof d.url === "string") {
+        let parsedUrl: URL;
+        try {
+          parsedUrl = new URL(d.url.trim());
+        } catch {
+          throw new Error(`Invalid argument 'documents[${idx}].url': must be a valid HTTPS URL`);
+        }
+        if (parsedUrl.protocol !== "https:") {
+          throw new Error(`Invalid argument 'documents[${idx}].url': only https:// URLs are allowed`);
+        }
+      }
+      if (!d.text && !d.content && !d.url) {
+        throw new Error(`Invalid argument 'documents[${idx}]': provide 'text', 'content', or 'url'`);
+      }
+    });
+  }
+
+  return args;
 }
 
 interface RawChunk {
@@ -487,7 +643,7 @@ function formatXRayResult(raw: Record<string, unknown>): ToolCallResult {
   const lines: string[] = [
     `### Voxell Forge Corpus X-Ray Audit`,
     `- **RAG Readiness:** ${ragScore}/100 (Grade ${grade}) across ${docsIndexed} document(s), ${chunksScored} chunk(s)`,
-    `- **Aggarwal GEO Citation Score:** ${geoScore}/100`,
+    `- **GEO Citation Score:** ${geoScore}/100`,
     `- **Findings Detected:** ${totalFindings}`,
   ];
 
@@ -519,60 +675,31 @@ function formatXRayResult(raw: Record<string, unknown>): ToolCallResult {
   };
 }
 
-function formatBakeoffResult(raw: Record<string, unknown>): ToolCallResult {
-  const query = typeof raw.query === "string" ? raw.query : "";
-  const baseTokens = typeof raw.prompt_tokens_baseline === "number" ? raw.prompt_tokens_baseline : 0;
-  const voxTokens = typeof raw.prompt_tokens_voxell === "number" ? raw.prompt_tokens_voxell : 0;
-  const savedPct = typeof raw.tokens_saved_pct === "number" ? raw.tokens_saved_pct : 0;
-  const latencyMs = typeof raw.latency_ms === "number" ? raw.latency_ms : 0;
-  const claimUrl = typeof raw.claim_url === "string" ? raw.claim_url : "";
-
-  const spans = Array.isArray(raw.voxell_cited_spans)
-    ? (raw.voxell_cited_spans as Array<Record<string, unknown>>)
-    : [];
-
-  const lines: string[] = [
-    `### Voxell Forge Retrieval Bake-Off`,
-    `- **Primary Query:** ${query}`,
-    `- **Prompt Token Deflation:** ${baseTokens} baseline tokens -> ${voxTokens} Forge tokens (${savedPct}% saved, ${latencyMs}ms)`,
-  ];
-
-  if (spans.length > 0) {
-    lines.push("", "#### Top Voxell Forge Cited Spans");
-    for (const s of spans) {
-      const cite = typeof s.citation === "string" ? s.citation : "";
-      const score = typeof s.rerank_score === "number" ? s.rerank_score.toFixed(4) : "";
-      const spanText = typeof s.span_text === "string" ? s.span_text : "";
-      lines.push(`- **${cite}** (rerank ${score}): ${spanText}`);
-    }
-  }
-
-  if (claimUrl) {
-    lines.push("", `- **Claim URL:** ${claimUrl}`);
-  }
-  lines.push("", PROVENANCE_FOOTER);
-
-  return {
-    content: [{ type: "text", text: lines.join("\n") }],
-    structuredContent: {
-      ...raw,
-      provenance: PROVENANCE_FOOTER,
-    },
-  };
+export interface ForgeMCPServerOptions {
+  includeEmbedTools?: boolean;
 }
 
 export class ForgeMCPServer {
   private readonly client: ForgeClient;
+  private readonly activeTools: ToolDefinition[];
+  private readonly instructions: string;
 
-  constructor(client: ForgeClient) {
+  constructor(client: ForgeClient, opts: ForgeMCPServerOptions = {}) {
     this.client = client;
+    if (opts.includeEmbedTools) {
+      this.activeTools = [...TOOLS, ...EMBED_TOOLS];
+      this.instructions = EMBED_SERVER_INSTRUCTIONS;
+    } else {
+      this.activeTools = TOOLS;
+      this.instructions = SERVER_INSTRUCTIONS;
+    }
   }
 
   async handleMessage(msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
-    if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
+    if (!msg || typeof msg !== "object" || Array.isArray(msg) || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
       return {
         jsonrpc: "2.0",
-        id: msg?.id ?? null,
+        id: msg && typeof msg === "object" && !Array.isArray(msg) ? (msg.id ?? null) : null,
         error: { code: -32600, message: "Invalid Request" },
       };
     }
@@ -595,16 +722,24 @@ export class ForgeMCPServer {
               protocolVersion: clientProto,
               capabilities: { tools: {} },
               serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
-              instructions: SERVER_INSTRUCTIONS,
+              instructions: this.instructions,
             },
           };
         }
         case "ping":
           return { jsonrpc: "2.0", id: msg.id, result: {} };
         case "tools/list":
-          return { jsonrpc: "2.0", id: msg.id, result: { tools: TOOLS } };
-        case "tools/call":
+          return { jsonrpc: "2.0", id: msg.id, result: { tools: this.activeTools } };
+        case "tools/call": {
+          if (msg.params !== undefined && (msg.params === null || typeof msg.params !== "object" || Array.isArray(msg.params))) {
+            return {
+              jsonrpc: "2.0",
+              id: msg.id,
+              error: { code: -32602, message: "Invalid params: expected a JSON object" },
+            };
+          }
           return await this.handleToolCall(msg.id, msg.params || {});
+        }
         default:
           return {
             jsonrpc: "2.0",
@@ -634,7 +769,8 @@ export class ForgeMCPServer {
         error: { code: -32602, message: "Missing tool name" },
       };
     }
-    if (!TOOLS.some((t) => t.name === name)) {
+    const toolDef = this.activeTools.find((t) => t.name === name);
+    if (!toolDef) {
       return {
         jsonrpc: "2.0",
         id,
@@ -642,13 +778,9 @@ export class ForgeMCPServer {
       };
     }
 
-    const args =
-      params.arguments && typeof params.arguments === "object"
-        ? (params.arguments as Record<string, unknown>)
-        : {};
-
     try {
-      const result = await this.dispatchTool(name, args);
+      const validatedArgs = validateToolArguments(toolDef, params.arguments);
+      const result = await this.dispatchTool(name, validatedArgs);
       return {
         jsonrpc: "2.0",
         id,
@@ -694,28 +826,18 @@ export class ForgeMCPServer {
         });
         return formatXRayResult(raw);
       }
-      case "forge_bakeoff_compare": {
-        const raw = await this.client.bakeoffCompare({
-          query: typeof args.query === "string" ? args.query : undefined,
-          queries: Array.isArray(args.queries) ? (args.queries as string[]) : undefined,
-          documents: Array.isArray(args.documents)
-            ? (args.documents as AgentDocumentInput[])
-            : undefined,
-          claim_id: typeof args.claim_id === "string" ? args.claim_id : undefined,
-        });
-        return formatBakeoffResult(raw);
-      }
       case "search_verified_docs":
       case "ask_cited_answer": {
-        if (typeof args.query !== "string" || !args.query.trim()) {
-          throw new Error("query must be a non-empty string");
-        }
-        const query = args.query.trim();
-        const topK = validateTopK(args.top_k);
+        const query = (args.query as string).trim();
+        const topK = args.top_k as number | undefined;
         const corpusRaw = typeof args.corpus === "string" ? args.corpus.trim() : "";
         const spaceRaw = typeof args.space === "string" ? args.space.trim() : "";
 
-        if (corpusRaw.length > 0 && spaceRaw.length === 0) {
+        if (corpusRaw.length > 0 && spaceRaw.length > 0) {
+          throw new Error("Invalid arguments: provide either 'corpus' (private workspace) or 'space' (public/shared Space), not both");
+        }
+
+        if (corpusRaw.length > 0) {
           const mode = name === "search_verified_docs" ? "vectors" : "answer";
           const raw = await this.client.queryPrivateCorpus(corpusRaw, query, mode, topK);
           return formatCorpusResult(
@@ -749,7 +871,7 @@ export class ForgeMCPServer {
       }
       case "embed": {
         const r = await this.client.embed({
-          input: args.input as string | string[] | undefined,
+          input: args.input as string | string[],
           model: typeof args.model === "string" ? args.model : undefined,
           dim: typeof args.dim === "number" ? args.dim : undefined,
           input_type:
@@ -775,10 +897,9 @@ export class ForgeMCPServer {
       }
       case "list_models_and_spaces": {
         const spaces = buildPublicSpaces(this.client.baseUrl);
-        const remoteTryUrl = `${this.client.baseUrl}/mcp/try`;
-        const remoteAuthUrl = `${this.client.baseUrl}/mcp`;
+        const remoteUrl = `${this.client.baseUrl}/mcp`;
         const lines: string[] = [
-          "### Voxell Forge Models, Reranking & Keyless Public Spaces",
+          "### Voxell Forge Models, Calibrated Reranking & Primary-Source Spaces",
           "",
           "#### Embedding Models (`/v1/embed`, `/v1/embeddings`)",
           ...FORGE_MODELS.map(
@@ -789,18 +910,17 @@ export class ForgeMCPServer {
           "#### Two-Stage Reranking & Contradiction Detection",
           ...FORGE_RERANK_TIERS.map(
             (t) =>
-              `- **${t.id}**: ${t.description} (${t.ndcg_at_10} nDCG@10, ${t.strict_at_1_pct}% Strict@1, ${t.conflicts_endpoint})`,
+              `- **${t.id}**: ${t.description} (${t.ndcg_at_10} nDCG@10, ${t.strict_at_1_pct}% Answer@1, ${t.conflicts_endpoint})`,
           ),
           "",
-          "#### Keyless Public Spaces (`search_verified_docs` & `ask_cited_answer`)",
+          "#### Keyless Primary-Source Spaces (`search_verified_docs` & `ask_cited_answer`)",
           ...spaces.map(
             (s) =>
               `- **${s.id}** (${s.label}): \`${s.mcp_url}\`${s.default ? " [default keyless Space]" : ""}`,
           ),
           "",
           `#### Remote Streamable HTTP MCP`,
-          `- Keyless Agent Trial: \`${remoteTryUrl}\``,
-          `- Authenticated Workspace MCP: \`${remoteAuthUrl}\``,
+          `- Unified Endpoint: \`${remoteUrl}\``,
         ];
         return {
           content: [{ type: "text", text: lines.join("\n") }],
@@ -809,8 +929,7 @@ export class ForgeMCPServer {
             rerank_tiers: FORGE_RERANK_TIERS,
             public_spaces: spaces,
             remote_mcp: {
-              keyless_try_url: remoteTryUrl,
-              authenticated_url: remoteAuthUrl,
+              url: remoteUrl,
             },
           },
         };
@@ -833,21 +952,16 @@ export class ForgeMCPServer {
         };
       }
       case "query_verified_docs": {
-        if (typeof args.library_id !== "string" || !args.library_id.trim()) {
-          throw new Error("library_id must be a non-empty string (call resolve_library_id first)");
-        }
+        const libraryId = resolveSpaceSlug(args.library_id as string);
         const query =
           (typeof args.query === "string" && args.query.trim()) ||
           (typeof args.topic === "string" && args.topic.trim()) ||
           "";
-        if (!query) {
-          throw new Error("query must be a non-empty string");
-        }
-        const topK = validateTopK(args.top_k);
+        const topK = args.top_k as number | undefined;
         const res = await this.client.callTryMCPTool("query_verified_docs", {
-          library_id: args.library_id.trim(),
+          library_id: libraryId,
           query,
-          ...(topK !== undefined ? { top_k: Math.min(topK, 20) } : {}),
+          ...(topK !== undefined ? { top_k: topK } : {}),
         });
         const content = Array.isArray(res.content)
           ? (res.content as Array<{ type: "text"; text: string }>)
@@ -866,8 +980,8 @@ export class ForgeMCPServer {
   }
 }
 
-export function buildServer(client: ForgeClient): ForgeMCPServer {
-  return new ForgeMCPServer(client);
+export function buildServer(client: ForgeClient, opts: ForgeMCPServerOptions = {}): ForgeMCPServer {
+  return new ForgeMCPServer(client, opts);
 }
 
 export function attachStdioTransport(
@@ -925,7 +1039,8 @@ export function main(): void {
   const apiKey = process.env.FORGE_API_KEY ?? "";
   const baseUrl =
     process.env.FORGE_BASE_URL || process.env.FORGE_API_URL || "https://api.voxell.ai";
+  const includeEmbedTools = process.env.FORGE_MCP_ENABLE_EMBED === "1";
   const client = new ForgeClient({ apiKey, baseUrl });
-  const server = new ForgeMCPServer(client);
+  const server = new ForgeMCPServer(client, { includeEmbedTools });
   attachStdioTransport(server, process.stdin, process.stdout);
 }

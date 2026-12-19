@@ -37,7 +37,6 @@ test("buildEmbedBody defaults to model=turbo, input_type=document, and keeps tra
   assert.equal(pro.dim, 512);
   assert.equal(pro.input_type, "query");
 
-  // Legacy alias remains accepted transparently without failing client code.
   const alias = buildEmbedBody({ input: "legacy", model: "ultra" });
   assert.equal(alias.model, "ultra");
 });
@@ -46,6 +45,7 @@ test("normalizeTexts validates string and string[] inputs", () => {
   assert.deepEqual(normalizeTexts("ok"), ["ok"]);
   assert.deepEqual(normalizeTexts(["a", "b"]), ["a", "b"]);
   assert.throws(() => normalizeTexts(""));
+  assert.throws(() => normalizeTexts("   "));
   assert.throws(() => normalizeTexts([]));
   assert.throws(() => normalizeTexts(42));
   assert.throws(() => normalizeTexts(["valid", ""]));
@@ -64,21 +64,23 @@ test("resolveSpaceSlug maps friendly Space IDs to live public Space endpoints", 
   assert.equal(resolveSpaceSlug("nasa_technical_reports"), "nasa_technical_reports");
   assert.equal(resolveSpaceSlug("voxell_forge_docs"), "product_faq");
   assert.equal(resolveSpaceSlug("sec_edgar"), "sec_edgar_filings");
+  assert.equal(resolveSpaceSlug("sec-edgar"), "sec_edgar_filings");
+  assert.equal(resolveSpaceSlug("uspto"), "uspto_patents");
   assert.equal(resolveSpaceSlug("uspto_patents"), "uspto_patents");
   assert.equal(resolveSpaceSlug("arxiv_papers"), "industry_technical_papers");
   assert.throws(() => resolveSpaceSlug("../bad"));
 });
 
-test("buildPublicSpaces lists all 5 documented keyless Spaces", () => {
+test("buildPublicSpaces lists primary-source and documentation Spaces", () => {
   const spaces = buildPublicSpaces("https://api.voxell.ai");
   assert.deepEqual(
     spaces.map((s) => s.id),
     [
-      "voxell_forge_docs",
-      "nasa_technical_reports",
-      "sec_edgar",
+      "sec_edgar_filings",
       "uspto_patents",
-      "arxiv_papers",
+      "nasa_technical_reports",
+      "industry_technical_papers",
+      "voxell_forge_docs",
     ],
   );
 });

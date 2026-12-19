@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-title: "@voxell/forge-mcp: Model Context Protocol Server for Voxell Forge"
+title: "@voxell/forge-mcp: Primary-Source Authority & Workspace MCP Server for Voxell Forge"
 message: "If you use @voxell/forge-mcp in research, benchmarks, or production agent pipelines, please cite it using this metadata."
 type: software
-version: "0.2.1"
-date-released: "2026-12-06"
+version: "0.3.0"
+date-released: "2026-12-19"
 license: MIT
-url: "https://voxell.ai/forge/"
+url: "https://voxell.ai/mcp/"
 repository-code: "https://github.com/VoxellInc/forge-mcp"
 authors:
   - family-names: "Corners"
@@ -16,10 +16,8 @@ authors:
 keywords:
   - "Model Context Protocol"
   - "MCP"
-  - "Agent2Agent"
-  - "Agentic Commerce"
+  - "SEC EDGAR"
+  - "USPTO Patents"
   - "Retrieval-Augmented Generation"
   - "Contradiction Detection"
-  - "Embeddings"
-  - "Matryoshka Representation Learning"
   - "Voxell Forge"

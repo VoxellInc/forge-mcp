@@ -5,7 +5,7 @@ startCommand:
     properties:
       apiKey:
         type: string
-        description: Optional Forge or ZeroClick API key from https://dash.voxell.ai/keys or https://agents.voxell.ai/llms.txt (leave blank for keyless contradiction X-Ray audits, retrieval bake-offs, and public Atlas Spaces)
+        description: Optional Forge workspace API key from https://dash.voxell.ai/keys (leave blank for keyless SEC EDGAR filings, USPTO patents, NASA reports, compliance Spaces, and contradiction X-Ray audits)
   commandFunction: |-
     (config) => ({
       command: 'npx',
