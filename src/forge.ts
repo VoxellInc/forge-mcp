@@ -1,4 +1,4 @@
-// Voxell Forge API client for @voxell/forge-mcp v0.3.0.
+// Voxell Forge API client for @voxell/forge-mcp v0.3.1.
 // Primary-Source Authority & Workspace MCP client supporting keyless Public Spaces
 // (/s/{space}/mcp), universal Atlas Space resolution (/mcp/try), keyless Contradiction
 // X-Ray audits (/api/v1/agent/xray), and authenticated workspace corpora (/v1/answers/{corpus}/query).
@@ -376,7 +376,7 @@ export class ForgeClient {
     this.apiKey = (opts.apiKey ?? "").trim();
     this.baseUrl = (opts.baseUrl || "https://api.voxell.ai").replace(/\/+$/, "");
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.3.0";
+    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.3.1";
   }
 
   private buildHeaders(includeAuth: boolean): Record<string, string> {

@@ -67,7 +67,7 @@ test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool su
 
     assert.equal(lines.length, 3);
     const initResp = JSON.parse(lines[0]) as { result: { serverInfo: { version: string } } };
-    assert.equal(initResp.result.serverInfo.version, "0.3.0");
+    assert.equal(initResp.result.serverInfo.version, "0.3.1");
 
     const listResp = JSON.parse(lines[1]) as { result: { tools: Array<{ name: string }> } };
     assert.deepEqual(

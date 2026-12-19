@@ -21,7 +21,7 @@ interface RecordedRequest {
   body: string;
 }
 
-describe("@voxell/forge-mcp v0.3.0 server", () => {
+describe("@voxell/forge-mcp v0.3.1 server", () => {
   let httpServer: http.Server;
   let baseUrl = "";
   const calls: RecordedRequest[] = [];

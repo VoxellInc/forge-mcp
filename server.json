@@ -3,7 +3,7 @@
   "name": "ai.voxell/forge",
   "title": "Voxell Forge (Primary-Source Filings, Patents, Spaces & Contradiction X-Ray)",
   "description": "Cited retrieval over SEC EDGAR, USPTO patents, NASA reports, compliance standards, and Spaces.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "icons": [
     {
       "src": "https://voxell.ai/favicon-64.png",
@@ -40,7 +40,7 @@
     {
       "registryType": "npm",
       "identifier": "@voxell/forge-mcp",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "transport": {
         "type": "stdio"
       },

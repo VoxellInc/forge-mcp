@@ -5,12 +5,19 @@
 [![VoxellInc/forge-mcp MCP server](https://glama.ai/mcp/servers/VoxellInc/forge-mcp/badges/score.svg)](https://glama.ai/mcp/servers/VoxellInc/forge-mcp)
 [![OpenVEX Verified](https://app.vciy.com/badge/openvex.svg)](https://vciy.com/verify)
 [![Live CISA KEV](https://app.vciy.com/badge/kev.svg)](https://vciy.com/kev)
+[![AI Docs Truth](https://api.voxell.ai/badge/voxell.ai.svg)](https://voxell.ai/audit/)
 
-Primary-source authority and workspace **Model Context Protocol (MCP)** server (`v0.3.0`, registry ID `ai.voxell/forge`) for **[Voxell Forge](https://voxell.ai/mcp/)**.
+Primary-source authority and workspace **Model Context Protocol (MCP)** server (`v0.3.1`, registry ID `ai.voxell/forge`) for **[Voxell Forge](https://voxell.ai/mcp/)**.
 
 Built for tasks where default LLM memory and generic web search hallucinate: **SEC EDGAR filings** (`2,010` filings, `183,955` passages), **USPTO granted patents** (`4,008` patents, `378,252` passages), **NASA technical reports** (`1,210` reports, `378,725` passages), **arXiv technical papers** (`589` papers, `39,953` passages), **regulatory standards** (`NIST AI RMF`, `HIPAA Security Rule`, `EU AI Act`, `SOC 2`, `OWASP LLM Top 10`), **private counterparty Spaces** (`/s/{slug}/mcp`), and **cross-document contradiction X-Ray audits**.
 
-Works immediately with **zero API key** over Remote Streamable HTTP or `npx -y @voxell/forge-mcp`.
+Works immediately with **zero API key** over Remote Streamable HTTP (`https://api.voxell.ai/mcp`) or `npx -y @voxell/forge-mcp`.
+
+### Try It Live in Your Browser (Zero Install, `<350 ms` Round-Trip)
+
+- **[Interactive Streamable HTTP MCP Inspector](https://voxell.ai/mcp/#mcp-live-demo)** | **[Codex, Claude & Cursor Setup Guide](https://voxell.ai/mcp/codex-claude-cursor-setup/)** | **[Live GPU Demos](https://voxell.ai/demos/)**
+- **1-Click Auto-Executing Live Proofs:** [SEC EDGAR 10-K Warrant Fair Value](https://voxell.ai/mcp/?space=sec_edgar_filings&q=NVIDIA+Level+3+equity+derivative+warrant+fair+value+gains#mcp-live-demo) | [USPTO Electromigration Equation](https://voxell.ai/mcp/?space=uspto_patents&q=Black%27s+equation+electromigration+mean+time+to+failure+current+density#mcp-live-demo) | [NASA Cryogenic Boil-Off Control](https://voxell.ai/mcp/?space=nasa_technical_reports&q=cryogenic+liquid+hydrogen+zero+boil-off+active+cooling#mcp-live-demo) | [arXiv Speculative Decoding](https://voxell.ai/mcp/?space=industry_technical_papers&q=speculative+decoding+acceptance+rate+draft+model+verification#mcp-live-demo)
+- **Empirical Leaderboards & Receipts:** [2026-12-19 Primary-Source Retrieval Receipts (`87%` answer@1, `95%` answer@3, `98%` doc@10)](https://voxell.ai/retrieval/) | [13-Model Frontier Contradiction & MCP Leaderboard (`96.4` vs `69.6`)](https://voxell.ai/leaderboard/)
 
 ---
 

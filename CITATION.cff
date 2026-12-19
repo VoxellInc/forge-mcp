@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "@voxell/forge-mcp: Primary-Source Authority & Workspace MCP Server for Voxell Forge"
 message: "If you use @voxell/forge-mcp in research, benchmarks, or production agent pipelines, please cite it using this metadata."
 type: software
-version: "0.3.0"
+version: "0.3.1"
 date-released: "2026-12-19"
 license: MIT
 url: "https://voxell.ai/mcp/"

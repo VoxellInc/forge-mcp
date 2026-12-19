@@ -27,10 +27,10 @@ export {
 } from "./forge.js";
 
 export const SERVER_NAME = "@voxell/forge-mcp";
-export const SERVER_VERSION = "0.3.0";
+export const SERVER_VERSION = "0.3.1";
 export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/retrieval/)";
 export const SERVER_INSTRUCTIONS =
-  "Voxell Forge MCP v0.3.0 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified primary-source and compliance Spaces (SEC EDGAR filings, USPTO patents, NASA technical reports, arXiv technical papers, NIST AI RMF, HIPAA Security Rule, EU AI Act, SOC 2, OWASP LLM Top 10, Voxell Forge docs), search_verified_docs or ask_cited_answer for cited retrieval over public Spaces or private workspace corpora (with FORGE_API_KEY), and forge_xray_audit to audit local documents or public HTTPS URLs for cross-document contradictions.";
+  "Voxell Forge MCP v0.3.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified primary-source and compliance Spaces (SEC EDGAR filings, USPTO patents, NASA technical reports, arXiv technical papers, NIST AI RMF, HIPAA Security Rule, EU AI Act, SOC 2, OWASP LLM Top 10, Voxell Forge docs), search_verified_docs or ask_cited_answer for cited retrieval over public Spaces or private workspace corpora (with FORGE_API_KEY), and forge_xray_audit to audit local documents or public HTTPS URLs for cross-document contradictions.";
 
 const EMBED_SERVER_INSTRUCTIONS =
   `${SERVER_INSTRUCTIONS} When vector tools are enabled, call list_models_and_spaces to inspect embedding tiers and embed to generate Turbo (1024d), Preon (384d), or Pro (2560d) vectors.`;
