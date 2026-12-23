@@ -7,7 +7,7 @@
 [![Live CISA KEV](https://app.vciy.com/badge/kev.svg)](https://vciy.com/kev)
 [![AI Docs Truth](https://api.voxell.ai/badge/voxell.ai.svg)](https://voxell.ai/audit/)
 
-Primary-source authority and workspace **Model Context Protocol (MCP)** server (`v0.3.1`, registry ID `ai.voxell/forge`) for **[Voxell Forge](https://voxell.ai/mcp/)**.
+Primary-source authority and workspace **Model Context Protocol (MCP)** server (`v0.4.0`, registry ID `ai.voxell/forge`) for **[Voxell Forge](https://voxell.ai/mcp/)**.
 
 Built for tasks where default LLM memory and generic web search hallucinate: **SEC EDGAR filings** (`2,010` filings, `183,955` passages), **USPTO granted patents** (`4,008` patents, `378,252` passages), **NASA technical reports** (`1,210` reports, `378,725` passages), **arXiv technical papers** (`589` papers, `39,953` passages), **regulatory standards** (`NIST AI RMF`, `HIPAA Security Rule`, `EU AI Act`, `SOC 2`, `OWASP LLM Top 10`), **private counterparty Spaces** (`/s/{slug}/mcp`), and **cross-document contradiction X-Ray audits**.
 
@@ -88,9 +88,9 @@ Every published [Voxell Space](https://voxell.ai/spaces/) (deal rooms, complianc
 
 ---
 
-## Focused 5-Tool Surface
+## Starter Tools + 1-Click Live Dashboard Unlock
 
-`@voxell/forge-mcp` exposes 5 strict-schema tools designed to stay well inside an agent's tool-selection budget:
+`@voxell/forge-mcp` starts keylessly with 5 primary-source retrieval and audit tools plus `unlock_dashboard` for 1-click browser OAuth approval on `dash.voxell.ai`:
 
 | Tool | Auth | Purpose |
 |------|------|---------|
@@ -99,6 +99,7 @@ Every published [Voxell Space](https://voxell.ai/spaces/) (deal rooms, complianc
 | `search_verified_docs` | Keyless / Key | Return ranked verbatim source passages, document citations, and corpus quality scores from any public Space or private workspace `corpus`. |
 | `ask_cited_answer` | Keyless / Key | Synthesize a grounded answer strictly from verified passages with numbered inline citations. |
 | `forge_xray_audit` | Keyless | Audit 1 to 10 inline documents or public `https://` URLs for cross-document factual contradictions and RAG citation readiness. |
+| `unlock_dashboard` | Keyless -> OAuth | Initiates a 1-click human browser approve on `dash.voxell.ai`, stores a 30-day revocable local grant (`0600`), and emits `notifications/tools/list_changed` to unlock all 10 Forge customer dashboard tools (`dashboard_menu`, `spaces_manage`, `corpora_manage`, `documents_manage`, `xray_and_quality`, `keys_manage`, `usage_and_ledger`, `billing_upgrade`, `team_manage`, `line_command`) with zero config edits or IDE restart. |
 
 > **Programmatic Vector SDK Tools:** Raw vector generation (`embed` across `turbo` `1024d`, `preon` `384d`, and `pro` `2560d` Matryoshka, plus `list_models_and_spaces`) is disabled by default in stdio mode to avoid dumping float arrays into coding-agent context windows. Set `FORGE_MCP_ENABLE_EMBED=1` when an automated pipeline explicitly requires MCP vector generation, or call `POST https://api.voxell.ai/v1/embeddings` directly.
 

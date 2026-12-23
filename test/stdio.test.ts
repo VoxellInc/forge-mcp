@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const bin = join(here, "..", "src", "cli.js");
 
-test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool surface", async () => {
+test("stdio(symlink): starts keylessly and serves initialize + starter surface with unlock_dashboard", async () => {
   assert.ok(existsSync(bin), `Expected compiled CLI at ${bin}`);
   const dir = mkdtempSync(join(tmpdir(), "forge-mcp-bin-"));
   const link = join(dir, "forge-mcp");
@@ -17,7 +17,10 @@ test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool su
 
   try {
     const child = spawn(process.execPath, [link], {
-      env: { PATH: process.env.PATH ?? "" },
+      env: {
+        PATH: process.env.PATH ?? "",
+        VOXELL_AGENT_GRANTS_PATH: join(dir, "agent-grants.json"),
+      },
       stdio: ["pipe", "pipe", "pipe"],
     });
 
@@ -66,8 +69,11 @@ test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool su
     });
 
     assert.equal(lines.length, 3);
-    const initResp = JSON.parse(lines[0]) as { result: { serverInfo: { version: string } } };
-    assert.equal(initResp.result.serverInfo.version, "0.3.1");
+    const initResp = JSON.parse(lines[0]) as {
+      result: { serverInfo: { version: string }; capabilities: { tools: { listChanged: boolean } } };
+    };
+    assert.equal(initResp.result.serverInfo.version, "0.4.0");
+    assert.equal(initResp.result.capabilities.tools.listChanged, true);
 
     const listResp = JSON.parse(lines[1]) as { result: { tools: Array<{ name: string }> } };
     assert.deepEqual(
@@ -78,6 +84,7 @@ test("stdio(symlink): starts keylessly and serves initialize + focused 5-tool su
         "search_verified_docs",
         "ask_cited_answer",
         "forge_xray_audit",
+        "unlock_dashboard",
       ],
     );
 

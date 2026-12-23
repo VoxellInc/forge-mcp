@@ -1,6 +1,6 @@
 {
   "name": "@voxell/forge-mcp",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Primary-source authority and workspace MCP server for Voxell Forge: cited retrieval over SEC EDGAR filings, USPTO patents, NASA technical reports, compliance standards, private Spaces, and contradiction X-Ray audits.",
   "mcpName": "ai.voxell/forge",
   "license": "MIT",

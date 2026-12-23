@@ -15,7 +15,7 @@ LABEL org.opencontainers.image.title="forge-mcp" \
       org.opencontainers.image.url="https://voxell.ai/mcp/" \
       org.opencontainers.image.documentation="https://voxell.ai/mcp/codex-claude-cursor-setup/" \
       org.opencontainers.image.source="https://github.com/VoxellInc/forge-mcp" \
-      org.opencontainers.image.version="0.3.1" \
+      org.opencontainers.image.version="0.4.0" \
       org.opencontainers.image.licenses="MIT"
 WORKDIR /app
 ENV NODE_ENV=production
