@@ -102,7 +102,11 @@ test("normalizeAgentDocuments accepts {name,text}, {title,content}, and {url}", 
 });
 
 test("ForgeClient.embed fails closed with ForgeError(401) when FORGE_API_KEY is unset", async () => {
-  const client = new ForgeClient({ apiKey: "", baseUrl: "https://api.voxell.ai" });
+  const client = new ForgeClient({
+    apiKey: "",
+    baseUrl: "https://api.voxell.ai",
+    disableGrantStore: true,
+  });
   await assert.rejects(
     () => client.embed({ input: "hello" }),
     (e: unknown) => e instanceof ForgeError && e.status === 401,

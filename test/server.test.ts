@@ -21,7 +21,7 @@ interface RecordedRequest {
   body: string;
 }
 
-describe("@voxell/forge-mcp v0.3.1 server", () => {
+describe("@voxell/forge-mcp v0.4.0 server", () => {
   let httpServer: http.Server;
   let baseUrl = "";
   const calls: RecordedRequest[] = [];
@@ -60,8 +60,10 @@ describe("@voxell/forge-mcp v0.3.1 server", () => {
     });
   });
 
-  it("exposes focused 5-tool default surface (and opt-in embed tools when requested)", async () => {
-    const server = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }));
+  it("exposes keyless starter surface + unlock_dashboard (and opt-in embed tools when requested)", async () => {
+    const server = new ForgeMCPServer(
+      new ForgeClient({ apiKey: "", baseUrl, disableGrantStore: true }),
+    );
 
     const init = await server.handleMessage({
       jsonrpc: "2.0",
@@ -73,6 +75,9 @@ describe("@voxell/forge-mcp v0.3.1 server", () => {
     assert.deepEqual((init.result as { serverInfo: unknown }).serverInfo, {
       name: SERVER_NAME,
       version: SERVER_VERSION,
+    });
+    assert.deepEqual((init.result as { capabilities: unknown }).capabilities, {
+      tools: { listChanged: true },
     });
 
     const list = await server.handleMessage({
@@ -90,12 +95,16 @@ describe("@voxell/forge-mcp v0.3.1 server", () => {
         "search_verified_docs",
         "ask_cited_answer",
         "forge_xray_audit",
+        "unlock_dashboard",
       ],
     );
 
-    const withEmbed = new ForgeMCPServer(new ForgeClient({ apiKey: "", baseUrl }), {
-      includeEmbedTools: true,
-    });
+    const withEmbed = new ForgeMCPServer(
+      new ForgeClient({ apiKey: "", baseUrl, disableGrantStore: true }),
+      {
+        includeEmbedTools: true,
+      },
+    );
     const listAll = await withEmbed.handleMessage({
       jsonrpc: "2.0",
       id: 3,

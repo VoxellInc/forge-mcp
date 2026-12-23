@@ -1,7 +1,17 @@
-// Voxell Forge API client for @voxell/forge-mcp v0.3.1.
+// Voxell Forge API client for @voxell/forge-mcp v0.4.0.
 // Primary-Source Authority & Workspace MCP client supporting keyless Public Spaces
 // (/s/{space}/mcp), universal Atlas Space resolution (/mcp/try), keyless Contradiction
-// X-Ray audits (/api/v1/agent/xray), and authenticated workspace corpora (/v1/answers/{corpus}/query).
+// X-Ray audits (/api/v1/agent/xray), 1-click browser OAuth dashboard unlock
+// (/api/v1/mcp/approve/*), authenticated remote /mcp tool proxying, and private
+// workspace corpora (/v1/answers/{corpus}/query).
+
+import {
+  loadGrant,
+  removeGrant,
+  saveGrant,
+  type AgentGrant,
+  type SaveGrantInput,
+} from "./grants.js";
 
 export interface ForgeModel {
   id: string;
@@ -65,6 +75,54 @@ export const FORGE_RERANK_TIERS: ForgeRerankTier[] = [
 ];
 
 export const DEFAULT_KEYLESS_SPACE = "nasa_technical_reports";
+
+export const DEFAULT_APPROVAL_GROUPS = [
+  "build",
+  "measure",
+  "publish",
+  "integrate",
+  "settings",
+] as const;
+
+export type ForgeAuthSource = "explicit" | "grant" | "none";
+
+export interface ApprovalStartResponse {
+  user_code: string;
+  approval_url: string;
+  poll_token: string;
+  expires_in: number;
+  interval_ms: number;
+}
+
+export interface ApprovalPollResult {
+  status: "pending" | "approved" | "expired" | "denied";
+  access_token?: string;
+  key_prefix?: string;
+  account?: string;
+  issued_at?: string;
+  expires_at?: string;
+  interval_ms?: number;
+}
+
+export interface RemoteMcpTool {
+  name: string;
+  title?: string;
+  description?: string;
+  annotations?: Record<string, unknown>;
+  inputSchema?: {
+    type: "object";
+    properties?: Record<string, unknown>;
+    required?: string[];
+    additionalProperties?: boolean;
+  };
+}
+
+export interface RemoteMcpCallResult {
+  content: Array<{ type: "text"; text: string }>;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+  isError?: boolean;
+}
 
 export function buildPublicSpaces(baseUrl = "https://api.voxell.ai"): PublicSpaceInfo[] {
   const clean = baseUrl.replace(/\/+$/, "");
@@ -359,50 +417,217 @@ export function normalizeAgentDocuments(docs: unknown): AgentDocumentInput[] {
   });
 }
 
+function parseApprovalPayload(raw: unknown, eventName?: string): ApprovalPollResult {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    if (eventName === "expired") return { status: "expired" };
+    if (eventName === "denied" || eventName === "rejected") return { status: "denied" };
+    return { status: "pending" };
+  }
+  const obj = raw as Record<string, unknown>;
+  const statusStr =
+    typeof obj.status === "string"
+      ? obj.status.trim().toLowerCase()
+      : eventName
+        ? eventName.trim().toLowerCase()
+        : "pending";
+  const tokenCandidate =
+    typeof obj.access_token === "string" && obj.access_token.trim()
+      ? obj.access_token.trim()
+      : typeof obj.token === "string" && obj.token.trim()
+        ? obj.token.trim()
+        : undefined;
+
+  if (statusStr === "approved" && tokenCandidate) {
+    return {
+      status: "approved",
+      access_token: tokenCandidate,
+      ...(typeof obj.key_prefix === "string" && obj.key_prefix.trim()
+        ? { key_prefix: obj.key_prefix.trim() }
+        : {}),
+      ...(typeof obj.account === "string" && obj.account.trim()
+        ? { account: obj.account.trim() }
+        : typeof obj.email === "string" && obj.email.trim()
+          ? { account: obj.email.trim() }
+          : {}),
+      ...(typeof obj.issued_at === "string" && obj.issued_at.trim()
+        ? { issued_at: obj.issued_at.trim() }
+        : {}),
+      ...(typeof obj.expires_at === "string" && obj.expires_at.trim()
+        ? { expires_at: obj.expires_at.trim() }
+        : {}),
+    };
+  }
+
+  if (statusStr === "expired") {
+    return { status: "expired" };
+  }
+  if (statusStr === "denied" || statusStr === "rejected") {
+    return { status: "denied" };
+  }
+  return {
+    status: "pending",
+    ...(typeof obj.interval_ms === "number" && Number.isFinite(obj.interval_ms)
+      ? { interval_ms: obj.interval_ms }
+      : {}),
+  };
+}
+
+function parseRpcPayloadFromBody(rawText: string, contentType: string | null): unknown {
+  if (!rawText.trim()) {
+    return {};
+  }
+  if (contentType && contentType.toLowerCase().includes("text/event-stream")) {
+    const normalized = rawText.replace(/\r\n/g, "\n");
+    const blocks = normalized.split("\n\n");
+    let lastJson: unknown = undefined;
+    for (const block of blocks) {
+      const dataLines: string[] = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+      if (dataLines.length > 0) {
+        const joined = dataLines.join("\n").trim();
+        if (joined) {
+          try {
+            lastJson = JSON.parse(joined);
+          } catch {
+            // Ignore non-JSON SSE frames.
+          }
+        }
+      }
+    }
+    if (lastJson !== undefined) {
+      return lastJson;
+    }
+  }
+  try {
+    return JSON.parse(rawText);
+  } catch {
+    return rawText;
+  }
+}
+
+function buildStepUpResult(payload: Record<string, unknown>): RemoteMcpCallResult {
+  const approvalUrl =
+    typeof payload.approval_url === "string" ? payload.approval_url.trim() : "";
+  const message =
+    typeof payload.message === "string" && payload.message.trim()
+      ? payload.message.trim()
+      : approvalUrl
+        ? `Step-up human approval required for this action. Approve in browser: ${approvalUrl}`
+        : "Step-up human approval required for this action.";
+  return {
+    content: [{ type: "text", text: message }],
+    structuredContent: {
+      ...payload,
+      requires_step_up: true,
+      ...(approvalUrl ? { approval_url: approvalUrl } : {}),
+    },
+    ...(approvalUrl
+      ? {
+          _meta: {
+            elicitation: {
+              mode: "url",
+              url: approvalUrl,
+            },
+          },
+        }
+      : {}),
+    ...(typeof payload.isError === "boolean" ? { isError: payload.isError } : {}),
+  };
+}
+
 export interface ForgeClientOptions {
   apiKey?: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   userAgent?: string;
+  grantsPath?: string;
+  disableGrantStore?: boolean;
 }
 
 export class ForgeClient {
-  readonly apiKey: string;
+  private readonly explicitApiKey: string;
+  private activeGrant: AgentGrant | null = null;
   readonly baseUrl: string;
+  readonly grantsPath?: string;
   private readonly fetchImpl: typeof fetch;
   private readonly userAgent: string;
 
   constructor(opts: ForgeClientOptions = {}) {
-    this.apiKey = (opts.apiKey ?? "").trim();
+    this.explicitApiKey = (opts.apiKey ?? "").trim();
     this.baseUrl = (opts.baseUrl || "https://api.voxell.ai").replace(/\/+$/, "");
+    this.grantsPath = opts.grantsPath;
     this.fetchImpl = opts.fetchImpl ?? fetch;
-    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.3.1";
+    this.userAgent = opts.userAgent ?? "@voxell/forge-mcp/0.4.0";
+
+    if (!this.explicitApiKey && !opts.disableGrantStore) {
+      this.activeGrant = loadGrant(this.baseUrl, { grantsPath: this.grantsPath });
+    }
   }
 
-  private buildHeaders(includeAuth: boolean): Record<string, string> {
+  get apiKey(): string {
+    return this.explicitApiKey || this.activeGrant?.token || "";
+  }
+
+  get authSource(): ForgeAuthSource {
+    if (this.explicitApiKey) return "explicit";
+    if (this.activeGrant?.token) return "grant";
+    return "none";
+  }
+
+  get grant(): AgentGrant | null {
+    return this.activeGrant;
+  }
+
+  applyApprovedGrant(input: SaveGrantInput): AgentGrant {
+    const saved = saveGrant(this.baseUrl, input, { grantsPath: this.grantsPath });
+    this.activeGrant = saved;
+    return saved;
+  }
+
+  revokeStoredGrant(): boolean {
+    if (this.explicitApiKey) {
+      return false;
+    }
+    this.activeGrant = null;
+    return removeGrant(this.baseUrl, { grantsPath: this.grantsPath });
+  }
+
+  private buildHeaders(includeAuth: boolean, accept = "application/json"): Record<string, string> {
     const headers: Record<string, string> = {
-      Accept: "application/json",
+      Accept: accept,
       "Content-Type": "application/json",
       "User-Agent": this.userAgent,
     };
-    if (includeAuth && this.apiKey) {
-      headers.Authorization = `Bearer ${this.apiKey}`;
+    const key = this.apiKey;
+    if (includeAuth && key) {
+      headers.Authorization = `Bearer ${key}`;
     }
     return headers;
   }
 
-  private async postJson(path: string, body: unknown, requireKey: boolean): Promise<unknown> {
-    if (requireKey && !this.apiKey) {
+  private async postJson(
+    path: string,
+    body: unknown,
+    requireKey: boolean,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const key = this.apiKey;
+    if (requireKey && !key) {
       throw new ForgeError(
-        "FORGE_API_KEY is not set. Create a free workspace key at https://dash.voxell.ai/keys or omit 'corpus' to query public Spaces (sec_edgar_filings, uspto_patents, nasa_technical_reports, industry_technical_papers).",
+        "FORGE_API_KEY is not set. Call unlock_dashboard for a 1-click browser approve, create a workspace key at https://dash.voxell.ai/keys, or omit 'corpus' to query public Spaces (sec_edgar_filings, uspto_patents, nasa_technical_reports, industry_technical_papers).",
         401,
       );
     }
 
     const res = await this.fetchImpl(`${this.baseUrl}${path}`, {
       method: "POST",
-      headers: this.buildHeaders(Boolean(this.apiKey)),
+      headers: this.buildHeaders(Boolean(key)),
       body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     });
 
     const rawText = await res.text();
@@ -443,6 +668,410 @@ export class ForgeClient {
     }
 
     return parsed;
+  }
+
+  async startApproval(
+    opts: { clientName?: string; requestedGroups?: readonly string[] } = {},
+  ): Promise<ApprovalStartResponse> {
+    const clientName =
+      typeof opts.clientName === "string" && opts.clientName.trim()
+        ? opts.clientName.trim()
+        : "@voxell/forge-mcp";
+    const requestedGroups =
+      opts.requestedGroups && opts.requestedGroups.length > 0
+        ? [...opts.requestedGroups]
+        : [...DEFAULT_APPROVAL_GROUPS];
+
+    const raw = await this.postJson(
+      "/api/v1/mcp/approve/start",
+      {
+        client_name: clientName,
+        requested_groups: requestedGroups,
+      },
+      false,
+    );
+
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new Error("Unexpected response from /api/v1/mcp/approve/start");
+    }
+    const obj = raw as Record<string, unknown>;
+    const userCode = typeof obj.user_code === "string" ? obj.user_code.trim() : "";
+    const approvalUrl = typeof obj.approval_url === "string" ? obj.approval_url.trim() : "";
+    const pollToken = typeof obj.poll_token === "string" ? obj.poll_token.trim() : "";
+    if (!userCode || !approvalUrl || !pollToken) {
+      throw new Error("Incomplete approval ticket returned from /api/v1/mcp/approve/start");
+    }
+
+    const expiresIn =
+      typeof obj.expires_in === "number" && Number.isFinite(obj.expires_in) && obj.expires_in > 0
+        ? obj.expires_in
+        : 300;
+    const intervalMs =
+      typeof obj.interval_ms === "number" && Number.isFinite(obj.interval_ms) && obj.interval_ms > 0
+        ? obj.interval_ms
+        : 1000;
+
+    return {
+      user_code: userCode,
+      approval_url: approvalUrl,
+      poll_token: pollToken,
+      expires_in: expiresIn,
+      interval_ms: intervalMs,
+    };
+  }
+
+  async pollApproval(
+    pollToken: string,
+    waitMs = 15000,
+    signal?: AbortSignal,
+  ): Promise<ApprovalPollResult> {
+    const res = await this.fetchImpl(`${this.baseUrl}/api/v1/mcp/approve/poll`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "User-Agent": this.userAgent,
+        "X-MCP-Poll-Token": pollToken,
+      },
+      body: JSON.stringify({ wait_ms: waitMs }),
+      ...(signal ? { signal } : {}),
+    });
+
+    if (res.status === 410 || res.status === 401 || res.status === 403 || res.status === 404) {
+      await res.text().catch(() => "");
+      return { status: "expired" };
+    }
+
+    const rawText = await res.text();
+    if (res.status === 202 && !rawText.trim()) {
+      return { status: "pending" };
+    }
+    if (!res.ok) {
+      throw new ForgeError(`Approval poll HTTP ${res.status}`, res.status);
+    }
+
+    let parsed: unknown = {};
+    if (rawText.trim()) {
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = {};
+      }
+    }
+    return parseApprovalPayload(parsed);
+  }
+
+  async streamApprovalEvents(
+    pollToken: string,
+    signal: AbortSignal,
+    onEvent: (ev: ApprovalPollResult) => void | Promise<void>,
+  ): Promise<"handled" | "unsupported" | "closed"> {
+    const res = await this.fetchImpl(`${this.baseUrl}/api/v1/mcp/approve/events`, {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        "Cache-Control": "no-cache",
+        "User-Agent": this.userAgent,
+        "X-MCP-Poll-Token": pollToken,
+      },
+      signal,
+    });
+
+    if (res.status === 410) {
+      await res.text().catch(() => "");
+      await onEvent({ status: "expired" });
+      return "handled";
+    }
+
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return "unsupported";
+    }
+
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    if (!contentType.includes("text/event-stream") || !res.body) {
+      const rawText = await res.text().catch(() => "");
+      if (rawText.trim()) {
+        try {
+          const parsed = JSON.parse(rawText);
+          const ev = parseApprovalPayload(parsed);
+          if (ev.status === "approved" || ev.status === "expired" || ev.status === "denied") {
+            await onEvent(ev);
+            return "handled";
+          }
+        } catch {
+          // Fall back to HTTP long-polling.
+        }
+      }
+      return "unsupported";
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    const processBlock = async (block: string): Promise<boolean> => {
+      if (!block.trim()) return false;
+      let eventName: string | undefined;
+      const dataLines: string[] = [];
+      for (const line of block.split("\n")) {
+        if (!line || line.startsWith(":")) continue;
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trimStart());
+        }
+      }
+      if (dataLines.length === 0 && !eventName) {
+        return false;
+      }
+      const dataStr = dataLines.join("\n").trim();
+      let parsed: unknown = undefined;
+      if (dataStr) {
+        try {
+          parsed = JSON.parse(dataStr);
+        } catch {
+          parsed = undefined;
+        }
+      }
+      const ev = parseApprovalPayload(parsed, eventName);
+      if (ev.status === "approved" || ev.status === "expired" || ev.status === "denied") {
+        await onEvent(ev);
+        return true;
+      }
+      return false;
+    };
+
+    try {
+      while (!signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) {
+          buffer += decoder.decode();
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+        let sepIdx = buffer.indexOf("\n\n");
+        while (sepIdx !== -1) {
+          const block = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          if (await processBlock(block)) {
+            await reader.cancel().catch(() => {});
+            return "handled";
+          }
+          sepIdx = buffer.indexOf("\n\n");
+        }
+      }
+      if (buffer.trim()) {
+        if (await processBlock(buffer.replace(/\r\n/g, "\n"))) {
+          return "handled";
+        }
+      }
+      return "closed";
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  async listRemoteTools(signal?: AbortSignal): Promise<RemoteMcpTool[]> {
+    const key = this.apiKey;
+    if (!key) {
+      throw new ForgeError("FORGE_API_KEY is not set", 401);
+    }
+
+    const res = await this.fetchImpl(`${this.baseUrl}/mcp`, {
+      method: "POST",
+      headers: this.buildHeaders(true, "application/json, text/event-stream"),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {},
+      }),
+      ...(signal ? { signal } : {}),
+    });
+
+    const rawText = await res.text();
+    const parsed = parseRpcPayloadFromBody(rawText, res.headers.get("content-type"));
+
+    if (res.status === 401) {
+      throw new ForgeError("Forge MCP HTTP 401: Unauthorized", 401);
+    }
+    if (res.status === 402) {
+      throw parsePaymentRequired(402, parsed, rawText, res.statusText);
+    }
+    if (!res.ok) {
+      throw new ForgeError(`Forge MCP HTTP ${res.status}`, res.status);
+    }
+
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rpc = parsed as {
+        result?: { tools?: unknown };
+        error?: { code?: number; message?: string };
+      };
+      if (rpc.error) {
+        if (rpc.error.code === 401) {
+          throw new ForgeError(rpc.error.message || "Unauthorized", 401);
+        }
+        throw new ForgeError(
+          `Forge MCP RPC ${rpc.error.code ?? -32000}: ${rpc.error.message ?? "RPC error"}`,
+          400,
+        );
+      }
+      if (rpc.result && Array.isArray(rpc.result.tools)) {
+        return rpc.result.tools.filter(
+          (t): t is RemoteMcpTool =>
+            Boolean(t && typeof t === "object" && !Array.isArray(t) && typeof (t as { name?: unknown }).name === "string"),
+        );
+      }
+    }
+    throw new Error("Unexpected response from Forge /mcp tools/list");
+  }
+
+  async callRemoteTool(
+    name: string,
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<RemoteMcpCallResult> {
+    const key = this.apiKey;
+    if (!key) {
+      throw new ForgeError("FORGE_API_KEY is not set", 401);
+    }
+
+    const res = await this.fetchImpl(`${this.baseUrl}/mcp`, {
+      method: "POST",
+      headers: this.buildHeaders(true, "application/json, text/event-stream"),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name,
+          arguments: args,
+        },
+      }),
+      ...(signal ? { signal } : {}),
+    });
+
+    const rawText = await res.text();
+    const parsed = parseRpcPayloadFromBody(rawText, res.headers.get("content-type"));
+
+    if (res.status === 401) {
+      throw new ForgeError("Forge MCP HTTP 401: Unauthorized", 401);
+    }
+    if (res.status === 402) {
+      throw parsePaymentRequired(402, parsed, rawText, res.statusText);
+    }
+    if (
+      res.status === 429 &&
+      parsed &&
+      typeof parsed === "object" &&
+      ("checkout_url" in parsed || "claim_url" in parsed)
+    ) {
+      throw parsePaymentRequired(429, parsed, rawText, res.statusText);
+    }
+    if (
+      res.status === 403 &&
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      (parsed as Record<string, unknown>).requires_step_up === true
+    ) {
+      return buildStepUpResult(parsed as Record<string, unknown>);
+    }
+
+    if (!res.ok) {
+      let msg = res.statusText || `HTTP ${res.status}`;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        if (typeof obj.error === "string" && obj.error.trim()) {
+          msg = obj.error.trim();
+        } else if (typeof obj.message === "string" && obj.message.trim()) {
+          msg = obj.message.trim();
+        }
+      }
+      throw new ForgeError(`Forge MCP HTTP ${res.status}: ${msg}`, res.status);
+    }
+
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const rpc = parsed as {
+        result?: Record<string, unknown>;
+        error?: { code?: number; message?: string; data?: unknown };
+      };
+      if (rpc.error) {
+        if (
+          rpc.error.data &&
+          typeof rpc.error.data === "object" &&
+          !Array.isArray(rpc.error.data) &&
+          (rpc.error.data as Record<string, unknown>).requires_step_up === true
+        ) {
+          return buildStepUpResult(rpc.error.data as Record<string, unknown>);
+        }
+        if (rpc.error.code === 401) {
+          throw new ForgeError(rpc.error.message || "Unauthorized", 401);
+        }
+        throw new ForgeError(
+          `Forge MCP RPC ${rpc.error.code ?? -32000}: ${rpc.error.message ?? "RPC error"}`,
+          400,
+        );
+      }
+
+      if (rpc.result && typeof rpc.result === "object" && !Array.isArray(rpc.result)) {
+        const r = rpc.result;
+        const content = Array.isArray(r.content)
+          ? (r.content as Array<{ type: "text"; text: string }>)
+          : [
+              {
+                type: "text" as const,
+                text:
+                  r.requires_step_up === true && typeof r.approval_url === "string"
+                    ? `Step-up human approval required for this action. Approve in browser: ${r.approval_url}`
+                    : JSON.stringify(r, null, 2),
+              },
+            ];
+
+        let structuredContent =
+          r.structuredContent && typeof r.structuredContent === "object" && !Array.isArray(r.structuredContent)
+            ? (r.structuredContent as Record<string, unknown>)
+            : undefined;
+
+        if (!structuredContent && r.requires_step_up === true) {
+          const rest: Record<string, unknown> = {};
+          for (const [k, v] of Object.entries(r)) {
+            if (k !== "content" && k !== "_meta" && k !== "isError") {
+              rest[k] = v;
+            }
+          }
+          structuredContent = rest;
+        }
+
+        let meta =
+          r._meta && typeof r._meta === "object" && !Array.isArray(r._meta)
+            ? (r._meta as Record<string, unknown>)
+            : undefined;
+
+        const stepUpUrl =
+          structuredContent?.requires_step_up === true && typeof structuredContent.approval_url === "string"
+            ? structuredContent.approval_url.trim()
+            : "";
+        if (!meta && stepUpUrl) {
+          meta = {
+            elicitation: {
+              mode: "url",
+              url: stepUpUrl,
+            },
+          };
+        }
+
+        return {
+          content,
+          ...(structuredContent ? { structuredContent } : {}),
+          ...(meta ? { _meta: meta } : {}),
+          ...(typeof r.isError === "boolean" ? { isError: r.isError } : {}),
+        };
+      }
+    }
+
+    throw new Error("Unexpected response from Forge /mcp tools/call");
   }
 
   async embed(args: EmbedArgs): Promise<EmbedResponse> {

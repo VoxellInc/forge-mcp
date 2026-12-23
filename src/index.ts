@@ -1,16 +1,22 @@
 import type { Readable, Writable } from "node:stream";
 import {
+  DEFAULT_APPROVAL_GROUPS,
   DEFAULT_KEYLESS_SPACE,
   FORGE_MODELS,
   FORGE_RERANK_TIERS,
   ForgeClient,
+  ForgeError,
   PaymentRequiredError,
   buildPublicSpaces,
   resolveSpaceSlug,
   type AgentDocumentInput,
+  type ApprovalPollResult,
+  type RemoteMcpTool,
 } from "./forge.js";
+import type { AgentGrant } from "./grants.js";
 
 export {
+  DEFAULT_APPROVAL_GROUPS,
   DEFAULT_KEYLESS_SPACE,
   FORGE_MODELS,
   FORGE_RERANK_TIERS,
@@ -24,18 +30,53 @@ export {
   parseEmbedResponse,
   resolveSpaceSlug,
   validateCorpusId,
+  type ApprovalPollResult,
+  type ApprovalStartResponse,
+  type ForgeAuthSource,
+  type ForgeClientOptions,
+  type RemoteMcpCallResult,
+  type RemoteMcpTool,
 } from "./forge.js";
 
+export {
+  DEFAULT_GRANT_TTL_MS,
+  GRANT_STORE_VERSION,
+  deriveKeyPrefix,
+  isGrantExpired,
+  loadGrant,
+  normalizeGrantOrigin,
+  removeGrant,
+  resolveGrantsPath,
+  saveGrant,
+  type AgentGrant,
+  type GrantStoreOptions,
+  type SaveGrantInput,
+} from "./grants.js";
+
 export const SERVER_NAME = "@voxell/forge-mcp";
-export const SERVER_VERSION = "0.3.1";
+export const SERVER_VERSION = "0.4.0";
 export const PROVENANCE_FOOTER = "Verified via Voxell Forge (https://voxell.ai/retrieval/)";
 export const SERVER_INSTRUCTIONS =
-  "Voxell Forge MCP v0.3.1 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified primary-source and compliance Spaces (SEC EDGAR filings, USPTO patents, NASA technical reports, arXiv technical papers, NIST AI RMF, HIPAA Security Rule, EU AI Act, SOC 2, OWASP LLM Top 10, Voxell Forge docs), search_verified_docs or ask_cited_answer for cited retrieval over public Spaces or private workspace corpora (with FORGE_API_KEY), and forge_xray_audit to audit local documents or public HTTPS URLs for cross-document contradictions.";
+  "Voxell Forge MCP v0.4.0 works immediately with zero API key. Call resolve_library_id and query_verified_docs to resolve and query verified primary-source and compliance Spaces (SEC EDGAR filings, USPTO patents, NASA technical reports, arXiv technical papers, NIST AI RMF, HIPAA Security Rule, EU AI Act, SOC 2, OWASP LLM Top 10, Voxell Forge docs), search_verified_docs or ask_cited_answer for cited retrieval over public Spaces or private workspace corpora, forge_xray_audit to audit local documents or public HTTPS URLs for cross-document contradictions, and unlock_dashboard for a 1-click browser approve on dash.voxell.ai that live-unlocks all 10 customer dashboard tools in this session.";
 
 const EMBED_SERVER_INSTRUCTIONS =
   `${SERVER_INSTRUCTIONS} When vector tools are enabled, call list_models_and_spaces to inspect embedding tiers and embed to generate Turbo (1024d), Preon (384d), or Pro (2560d) vectors.`;
 
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+
+export const REMOTE_DASHBOARD_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "dashboard_menu",
+  "spaces_manage",
+  "corpora_manage",
+  "documents_manage",
+  "xray_and_quality",
+  "keys_manage",
+  "usage_and_ledger",
+  "billing_upgrade",
+  "team_manage",
+  "line_command",
+  "dashboard_exec",
+]);
 
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -53,6 +94,12 @@ export interface JsonRpcResponse {
     message: string;
     data?: unknown;
   };
+}
+
+export interface JsonRpcNotification {
+  jsonrpc: "2.0";
+  method: string;
+  params?: Record<string, unknown>;
 }
 
 export interface ToolAnnotations {
@@ -82,12 +129,12 @@ export interface PropertySchema {
 
 export interface ToolDefinition {
   name: string;
-  title: string;
-  description: string;
-  annotations: ToolAnnotations;
+  title?: string;
+  description?: string;
+  annotations?: ToolAnnotations | Record<string, unknown>;
   inputSchema: {
     type: "object";
-    properties: Record<string, PropertySchema>;
+    properties?: Record<string, PropertySchema | unknown>;
     required?: string[];
     additionalProperties?: boolean;
   };
@@ -96,8 +143,48 @@ export interface ToolDefinition {
 export interface ToolCallResult {
   content: Array<{ type: "text"; text: string }>;
   structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
   isError?: boolean;
 }
+
+export const UNLOCK_DASHBOARD_TOOL: ToolDefinition = {
+  name: "unlock_dashboard",
+  title: "Unlock Voxell Forge Dashboard Menu (1-Click Human Approve)",
+  description:
+    "Initiates a 1-click browser approval on dash.voxell.ai to unlock all 10 Voxell Forge customer dashboard tools (Spaces, corpora, document ingestion, X-Ray quality grades, API keys, usage ledger, team, and billing) in this session with zero config edits or IDE restart.",
+  annotations: {
+    title: "Unlock Voxell Forge Dashboard Menu (1-Click Human Approve)",
+    readOnlyHint: false,
+    destructiveHint: false,
+    idempotentHint: false,
+    openWorldHint: true,
+  },
+  inputSchema: {
+    type: "object",
+    properties: {
+      action: {
+        type: "string",
+        enum: ["start", "status"],
+        description:
+          "Approval flow action: 'start' initiates a 1-click browser approval ticket on dash.voxell.ai, 'status' checks active approval or unlocked dashboard state (default 'start').",
+      },
+      user_code: {
+        type: "string",
+        minLength: 1,
+        maxLength: 64,
+        description: "Optional verification code (for example 'ABCD-EFGH') when checking ticket status.",
+      },
+      wait_seconds: {
+        type: "integer",
+        minimum: 0,
+        maximum: 25,
+        description:
+          "Optional seconds (0..25) to wait inline before returning pending ticket details (default 0 for instant non-blocking return).",
+      },
+    },
+    additionalProperties: false,
+  },
+};
 
 export const TOOLS: ToolDefinition[] = [
   {
@@ -182,7 +269,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "search_verified_docs",
     title: "Search Verified Documentation Passages",
     description:
-      "Search verified passages with exact source citations. Queries your private workspace corpus when corpus and FORGE_API_KEY are set, or queries any public Space keylessly via https://api.voxell.ai/s/{space}/mcp (defaults to 'nasa_technical_reports' when keyless; supports 'sec_edgar_filings', 'uspto_patents', 'industry_technical_papers', and 'voxell_forge_docs').",
+      "Search verified passages with exact source citations. Queries your private workspace corpus when corpus and FORGE_API_KEY (or an approved grant) are set, or queries any public Space keylessly via https://api.voxell.ai/s/{space}/mcp (defaults to 'nasa_technical_reports' when keyless; supports 'sec_edgar_filings', 'uspto_patents', 'industry_technical_papers', and 'voxell_forge_docs').",
     annotations: {
       title: "Search Verified Documentation Passages",
       readOnlyHint: true,
@@ -203,7 +290,7 @@ export const TOOLS: ToolDefinition[] = [
           type: "string",
           minLength: 1,
           maxLength: 128,
-          description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY).",
+          description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY or unlock_dashboard approval).",
         },
         space: {
           type: "string",
@@ -227,7 +314,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "ask_cited_answer",
     title: "Ask Grounded Answer with Inline Citations",
     description:
-      "Synthesize a grounded answer strictly from verified source passages with numbered inline citations. Supports private workspace corpora (with FORGE_API_KEY) or keyless public Spaces (defaults to 'nasa_technical_reports' when corpus is omitted).",
+      "Synthesize a grounded answer strictly from verified source passages with numbered inline citations. Supports private workspace corpora (with FORGE_API_KEY or unlock_dashboard approval) or keyless public Spaces (defaults to 'nasa_technical_reports' when corpus is omitted).",
     annotations: {
       title: "Ask Grounded Answer with Inline Citations",
       readOnlyHint: true,
@@ -248,7 +335,7 @@ export const TOOLS: ToolDefinition[] = [
           type: "string",
           minLength: 1,
           maxLength: 128,
-          description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY).",
+          description: "Private Corpus ID in your Forge workspace (requires FORGE_API_KEY or unlock_dashboard approval).",
         },
         space: {
           type: "string",
@@ -320,7 +407,7 @@ export const EMBED_TOOLS: ToolDefinition[] = [
     name: "embed",
     title: "Generate Turbo, Preon, or Pro Embeddings",
     description:
-      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens), and 'pro' (2560d, $0.12/1M tokens, Matryoshka truncation 256..2560).",
+      "Generate L2-normalized vector embeddings with Voxell Forge (requires FORGE_API_KEY or unlock_dashboard approval; get a free key at https://dash.voxell.ai/keys). Models: 'turbo' (1024d, $0 sandbox, default), 'preon' (384d, $0.04/1M tokens), and 'pro' (2560d, $0.12/1M tokens, Matryoshka truncation 256..2560).",
     annotations: {
       title: "Generate Turbo, Preon, or Pro Embeddings",
       readOnlyHint: true,
@@ -487,11 +574,12 @@ export function validateToolArguments(tool: ToolDefinition, rawArgs: unknown): R
   }
   const args = rawArgs as Record<string, unknown>;
   const schema = tool.inputSchema;
+  const schemaProps = (schema.properties ?? {}) as Record<string, PropertySchema>;
 
   if (schema.additionalProperties === false) {
     for (const key of Object.keys(args)) {
-      if (!Object.prototype.hasOwnProperty.call(schema.properties, key)) {
-        const allowed = Object.keys(schema.properties);
+      if (!Object.prototype.hasOwnProperty.call(schemaProps, key)) {
+        const allowed = Object.keys(schemaProps);
         throw new Error(
           `Invalid argument '${key}' for '${tool.name}': unknown parameter (allowed: ${allowed.length > 0 ? allowed.join(", ") : "none"})`,
         );
@@ -509,7 +597,7 @@ export function validateToolArguments(tool: ToolDefinition, rawArgs: unknown): R
 
   for (const [key, val] of Object.entries(args)) {
     if (val === undefined) continue;
-    const propSchema = schema.properties[key];
+    const propSchema = schemaProps[key];
     if (propSchema) {
       validatePropertyValue(key, val, propSchema);
     }
@@ -675,24 +763,521 @@ function formatXRayResult(raw: Record<string, unknown>): ToolCallResult {
   };
 }
 
+function sleepUnref(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal?.aborted) {
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    timer.unref();
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function normalizeRemoteToolDefinition(rt: RemoteMcpTool): ToolDefinition {
+  const schema =
+    rt.inputSchema && typeof rt.inputSchema === "object" && !Array.isArray(rt.inputSchema)
+      ? rt.inputSchema
+      : { type: "object" as const, properties: {} };
+  return {
+    name: rt.name,
+    ...(typeof rt.title === "string" ? { title: rt.title } : {}),
+    ...(typeof rt.description === "string" ? { description: rt.description } : {}),
+    ...(rt.annotations && typeof rt.annotations === "object" ? { annotations: rt.annotations } : {}),
+    inputSchema: {
+      type: "object",
+      properties:
+        schema.properties && typeof schema.properties === "object" && !Array.isArray(schema.properties)
+          ? schema.properties
+          : {},
+      ...(Array.isArray(schema.required) ? { required: schema.required } : {}),
+      ...(typeof schema.additionalProperties === "boolean"
+        ? { additionalProperties: schema.additionalProperties }
+        : {}),
+    },
+  };
+}
+
+interface ActiveApprovalTicket {
+  userCode: string;
+  approvalUrl: string;
+  pollToken: string;
+  expiresIn: number;
+  expiresAtMs: number;
+  intervalMs: number;
+  abortController: AbortController;
+  settled: boolean;
+  expired: boolean;
+  approvedPromise: Promise<AgentGrant | null>;
+  resolveApproved: (grant: AgentGrant | null) => void;
+}
+
 export interface ForgeMCPServerOptions {
   includeEmbedTools?: boolean;
+  onNotification?: (notification: JsonRpcNotification) => void;
 }
 
 export class ForgeMCPServer {
   private readonly client: ForgeClient;
-  private readonly activeTools: ToolDefinition[];
+  private readonly localTools: ToolDefinition[];
   private readonly instructions: string;
+  private readonly notificationListeners = new Set<(notification: JsonRpcNotification) => void>();
+  private clientInfoName = "";
+  private remoteTools: ToolDefinition[] = [];
+  private remoteToolsByName = new Map<string, ToolDefinition>();
+  private remoteToolsLoaded = false;
+  private activeTicket: ActiveApprovalTicket | null = null;
+  private closed = false;
 
   constructor(client: ForgeClient, opts: ForgeMCPServerOptions = {}) {
     this.client = client;
     if (opts.includeEmbedTools) {
-      this.activeTools = [...TOOLS, ...EMBED_TOOLS];
+      this.localTools = [...TOOLS, ...EMBED_TOOLS];
       this.instructions = EMBED_SERVER_INSTRUCTIONS;
     } else {
-      this.activeTools = TOOLS;
+      this.localTools = TOOLS;
       this.instructions = SERVER_INSTRUCTIONS;
     }
+    if (opts.onNotification) {
+      this.notificationListeners.add(opts.onNotification);
+    }
+  }
+
+  onNotification(listener: (notification: JsonRpcNotification) => void): () => void {
+    this.notificationListeners.add(listener);
+    return () => {
+      this.notificationListeners.delete(listener);
+    };
+  }
+
+  close(): void {
+    this.closed = true;
+    if (this.activeTicket) {
+      this.activeTicket.abortController.abort();
+      if (!this.activeTicket.settled) {
+        this.activeTicket.settled = true;
+        this.activeTicket.resolveApproved(null);
+      }
+      this.activeTicket = null;
+    }
+  }
+
+  private emitNotification(notification: JsonRpcNotification): void {
+    if (this.closed) return;
+    for (const listener of this.notificationListeners) {
+      try {
+        listener(notification);
+      } catch {
+        // Isolate notification listener failures.
+      }
+    }
+  }
+
+  private emitToolsListChanged(): void {
+    this.emitNotification({
+      jsonrpc: "2.0",
+      method: "notifications/tools/list_changed",
+    });
+  }
+
+  private isAuthenticated(): boolean {
+    return Boolean(this.client.apiKey);
+  }
+
+  private isStoredGrant401(err: unknown): boolean {
+    return (
+      err instanceof ForgeError &&
+      err.status === 401 &&
+      this.client.authSource === "grant"
+    );
+  }
+
+  private revokeStoredGrantState(emitChange: boolean): void {
+    this.client.revokeStoredGrant();
+    this.remoteTools = [];
+    this.remoteToolsByName.clear();
+    this.remoteToolsLoaded = false;
+    if (emitChange && !this.closed) {
+      this.emitToolsListChanged();
+    }
+  }
+
+  private buildGrantRevokedResult(): ToolCallResult {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text",
+          text: "Stored Voxell Forge dashboard grant was revoked or expired (HTTP 401). The local grant has been cleared. Call unlock_dashboard to complete a fresh 1-click browser approval on dash.voxell.ai.",
+        },
+      ],
+      structuredContent: {
+        status: 401,
+        error: "grant_revoked",
+        next_tool: "unlock_dashboard",
+      },
+    };
+  }
+
+  private async refreshRemoteTools(signal?: AbortSignal): Promise<void> {
+    const fetched = await this.client.listRemoteTools(signal);
+    const reservedLocal = new Set<string>([
+      ...TOOLS.map((t) => t.name),
+      ...EMBED_TOOLS.map((t) => t.name),
+      UNLOCK_DASHBOARD_TOOL.name,
+    ]);
+    const seen = new Set<string>(reservedLocal);
+    const merged: ToolDefinition[] = [];
+    const byName = new Map<string, ToolDefinition>();
+
+    for (const raw of fetched) {
+      if (!raw || typeof raw.name !== "string" || !raw.name.trim()) continue;
+      const cleanName = raw.name.trim();
+      if (seen.has(cleanName)) continue;
+      seen.add(cleanName);
+      const normalized = normalizeRemoteToolDefinition({ ...raw, name: cleanName });
+      merged.push(normalized);
+      byName.set(cleanName, normalized);
+    }
+
+    this.remoteTools = merged;
+    this.remoteToolsByName = byName;
+    this.remoteToolsLoaded = true;
+  }
+
+  private async getToolsForList(): Promise<ToolDefinition[]> {
+    if (!this.isAuthenticated()) {
+      return [...this.localTools, UNLOCK_DASHBOARD_TOOL];
+    }
+
+    if (!this.remoteToolsLoaded) {
+      try {
+        await this.refreshRemoteTools();
+      } catch (err) {
+        if (this.isStoredGrant401(err)) {
+          this.revokeStoredGrantState(false);
+          return [...this.localTools, UNLOCK_DASHBOARD_TOOL];
+        }
+        // Keep local tools available if remote /mcp tools/list is temporarily unreachable.
+      }
+    }
+
+    return [...this.localTools, ...this.remoteTools];
+  }
+
+  private watchApprovalTicket(ticket: ActiveApprovalTicket, immediateStart: boolean): void {
+    const run = async (): Promise<void> => {
+      const { signal } = ticket.abortController;
+      if (signal.aborted || this.closed) return;
+
+      const handleTerminal = async (ev: ApprovalPollResult): Promise<boolean> => {
+        if (ticket.settled || this.closed || signal.aborted) return true;
+        if (ev.status === "approved" && ev.access_token) {
+          ticket.settled = true;
+          const saved = this.client.applyApprovedGrant({
+            token: ev.access_token,
+            key_prefix: ev.key_prefix,
+            account: ev.account,
+            issued_at: ev.issued_at,
+            expires_at: ev.expires_at,
+          });
+          if (this.activeTicket === ticket) {
+            this.activeTicket = null;
+          }
+          try {
+            await this.refreshRemoteTools(signal);
+          } catch {
+            // Grant is saved; next tools/list will retry if needed.
+          }
+          if (!this.closed && !signal.aborted) {
+            this.emitToolsListChanged();
+          }
+          ticket.resolveApproved(saved);
+          return true;
+        }
+        if (ev.status === "expired" || ev.status === "denied") {
+          ticket.settled = true;
+          ticket.expired = true;
+          if (this.activeTicket === ticket) {
+            this.activeTicket = null;
+          }
+          ticket.resolveApproved(null);
+          return true;
+        }
+        return false;
+      };
+
+      try {
+        // Attempt real-time SSE stream first; fall back seamlessly to long-polling if unsupported or closed early.
+        try {
+          const sseOutcome = await this.client.streamApprovalEvents(
+            ticket.pollToken,
+            signal,
+            async (ev) => {
+              await handleTerminal(ev);
+            },
+          );
+          if (sseOutcome === "handled" || ticket.settled || signal.aborted || this.closed) {
+            return;
+          }
+        } catch {
+          if (signal.aborted || this.closed || ticket.settled) {
+            return;
+          }
+        }
+
+        let intervalMs = Math.max(10, Math.min(ticket.intervalMs, 5000));
+        while (!signal.aborted && !this.closed && !ticket.settled && Date.now() < ticket.expiresAtMs) {
+          try {
+            const pollRes = await this.client.pollApproval(ticket.pollToken, 15000, signal);
+            if (await handleTerminal(pollRes)) {
+              return;
+            }
+            if (typeof pollRes.interval_ms === "number" && pollRes.interval_ms > 0) {
+              intervalMs = Math.max(10, Math.min(pollRes.interval_ms, 5000));
+            }
+          } catch {
+            if (signal.aborted || this.closed || ticket.settled) {
+              return;
+            }
+          }
+
+          const remainingMs = ticket.expiresAtMs - Date.now();
+          if (remainingMs <= 0) break;
+          await sleepUnref(Math.min(intervalMs, remainingMs), signal);
+        }
+
+        if (!ticket.settled) {
+          ticket.settled = true;
+          ticket.expired = true;
+          if (this.activeTicket === ticket) {
+            this.activeTicket = null;
+          }
+          ticket.resolveApproved(null);
+        }
+      } finally {
+        if (!ticket.settled) {
+          ticket.settled = true;
+          ticket.resolveApproved(null);
+        }
+      }
+    };
+
+    if (immediateStart) {
+      void run();
+    } else {
+      const handle = setImmediate(() => {
+        void run();
+      });
+      handle.unref();
+    }
+  }
+
+  private buildPendingApprovalResult(
+    userCode: string,
+    approvalUrl: string,
+    expiresIn: number,
+  ): ToolCallResult {
+    const lines = [
+      "### Approve Voxell Forge Dashboard Access (1 Click)",
+      "",
+      "Present this link to the user so they can approve access in their browser:",
+      `- **Approval URL:** ${approvalUrl}`,
+      `- **Verification Code:** \`${userCode}\``,
+      `- **Expires In:** ${expiresIn} seconds`,
+      "",
+      "As soon as the user clicks Approve on dash.voxell.ai, this MCP server automatically saves a 30-day revocable grant and emits notifications/tools/list_changed to unlock all 10 dashboard tools with zero config edits or restart.",
+    ];
+    return {
+      content: [{ type: "text", text: lines.join("\n") }],
+      structuredContent: {
+        status: "pending_approval",
+        user_code: userCode,
+        approval_url: approvalUrl,
+        expires_in: expiresIn,
+        requested_groups: [...DEFAULT_APPROVAL_GROUPS],
+      },
+      _meta: {
+        elicitation: {
+          mode: "url",
+          url: approvalUrl,
+        },
+      },
+    };
+  }
+
+  private async buildUnlockedDashboardResult(): Promise<ToolCallResult> {
+    if (this.remoteToolsByName.has("dashboard_menu") || REMOTE_DASHBOARD_TOOL_NAMES.has("dashboard_menu")) {
+      try {
+        return await this.client.callRemoteTool("dashboard_menu", {});
+      } catch (err) {
+        if (this.isStoredGrant401(err)) {
+          this.revokeStoredGrantState(true);
+          return this.buildGrantRevokedResult();
+        }
+        // Fall through to local unlocked summary if remote dashboard_menu is not exposed on mock server.
+      }
+    }
+
+    const grant = this.client.grant;
+    const unlockedNames = this.remoteTools.map((t) => t.name);
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Voxell Forge dashboard is unlocked in this session (${unlockedNames.length} dashboard tool(s) active).`,
+        },
+      ],
+      structuredContent: {
+        status: "approved",
+        unlocked: true,
+        ...(grant?.key_prefix ? { key_prefix: grant.key_prefix } : {}),
+        ...(grant?.account ? { account: grant.account } : {}),
+        ...(grant?.expires_at ? { expires_at: grant.expires_at } : {}),
+        unlocked_tools: unlockedNames,
+      },
+    };
+  }
+
+  private async handleUnlockDashboard(args: Record<string, unknown>): Promise<ToolCallResult> {
+    const action = typeof args.action === "string" ? args.action : "start";
+    const waitSeconds = typeof args.wait_seconds === "number" ? args.wait_seconds : 0;
+    const requestedCode = typeof args.user_code === "string" ? args.user_code.trim() : "";
+
+    if (action === "status") {
+      if (
+        !this.isAuthenticated() &&
+        waitSeconds > 0 &&
+        this.activeTicket &&
+        !this.activeTicket.settled &&
+        (!requestedCode || this.activeTicket.userCode === requestedCode)
+      ) {
+        await Promise.race([
+          this.activeTicket.approvedPromise,
+          sleepUnref(waitSeconds * 1000, this.activeTicket.abortController.signal),
+        ]);
+      }
+
+      if (this.isAuthenticated()) {
+        if (!this.remoteToolsLoaded) {
+          try {
+            await this.refreshRemoteTools();
+          } catch (err) {
+            if (this.isStoredGrant401(err)) {
+              this.revokeStoredGrantState(true);
+              return this.buildGrantRevokedResult();
+            }
+          }
+        }
+        return this.buildUnlockedDashboardResult();
+      }
+
+      if (
+        this.activeTicket &&
+        !this.activeTicket.expired &&
+        Date.now() < this.activeTicket.expiresAtMs &&
+        (!requestedCode || this.activeTicket.userCode === requestedCode)
+      ) {
+        const remainingSec = Math.max(
+          1,
+          Math.ceil((this.activeTicket.expiresAtMs - Date.now()) / 1000),
+        );
+        return this.buildPendingApprovalResult(
+          this.activeTicket.userCode,
+          this.activeTicket.approvalUrl,
+          remainingSec,
+        );
+      }
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: "Voxell Forge dashboard is currently locked. Call unlock_dashboard with action='start' to generate a 1-click approval link on dash.voxell.ai.",
+          },
+        ],
+        structuredContent: {
+          status: "unauthenticated",
+          unlocked: false,
+        },
+      };
+    }
+
+    // action === "start"
+    if (this.isAuthenticated()) {
+      if (!this.remoteToolsLoaded) {
+        try {
+          await this.refreshRemoteTools();
+        } catch (err) {
+          if (this.isStoredGrant401(err)) {
+            // Stored grant was revoked; purge and continue straight into starting a fresh approval ticket!
+            this.revokeStoredGrantState(false);
+          }
+        }
+      }
+      if (this.isAuthenticated()) {
+        return this.buildUnlockedDashboardResult();
+      }
+    }
+
+    if (this.activeTicket) {
+      this.activeTicket.abortController.abort();
+      if (!this.activeTicket.settled) {
+        this.activeTicket.settled = true;
+        this.activeTicket.resolveApproved(null);
+      }
+      this.activeTicket = null;
+    }
+
+    const started = await this.client.startApproval({
+      clientName: this.clientInfoName || SERVER_NAME,
+      requestedGroups: DEFAULT_APPROVAL_GROUPS,
+    });
+
+    let resolveApproved!: (grant: AgentGrant | null) => void;
+    const approvedPromise = new Promise<AgentGrant | null>((resolve) => {
+      resolveApproved = resolve;
+    });
+
+    const ticket: ActiveApprovalTicket = {
+      userCode: started.user_code,
+      approvalUrl: started.approval_url,
+      pollToken: started.poll_token,
+      expiresIn: started.expires_in,
+      expiresAtMs: Date.now() + started.expires_in * 1000,
+      intervalMs: started.interval_ms,
+      abortController: new AbortController(),
+      settled: false,
+      expired: false,
+      approvedPromise,
+      resolveApproved,
+    };
+    this.activeTicket = ticket;
+
+    this.watchApprovalTicket(ticket, waitSeconds > 0);
+
+    if (waitSeconds > 0) {
+      const approvedGrant = await Promise.race([
+        ticket.approvedPromise,
+        sleepUnref(waitSeconds * 1000, ticket.abortController.signal).then(() => null),
+      ]);
+      if (approvedGrant || this.isAuthenticated()) {
+        return this.buildUnlockedDashboardResult();
+      }
+    }
+
+    return this.buildPendingApprovalResult(
+      started.user_code,
+      started.approval_url,
+      started.expires_in,
+    );
   }
 
   async handleMessage(msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
@@ -715,12 +1300,22 @@ export class ForgeMCPServer {
             typeof msg.params?.protocolVersion === "string" && msg.params.protocolVersion.trim()
               ? msg.params.protocolVersion.trim()
               : DEFAULT_PROTOCOL_VERSION;
+          if (
+            msg.params?.clientInfo &&
+            typeof msg.params.clientInfo === "object" &&
+            !Array.isArray(msg.params.clientInfo)
+          ) {
+            const clientInfo = msg.params.clientInfo as Record<string, unknown>;
+            if (typeof clientInfo.name === "string" && clientInfo.name.trim()) {
+              this.clientInfoName = clientInfo.name.trim();
+            }
+          }
           return {
             jsonrpc: "2.0",
             id: msg.id,
             result: {
               protocolVersion: clientProto,
-              capabilities: { tools: {} },
+              capabilities: { tools: { listChanged: true } },
               serverInfo: { name: SERVER_NAME, version: SERVER_VERSION },
               instructions: this.instructions,
             },
@@ -728,8 +1323,10 @@ export class ForgeMCPServer {
         }
         case "ping":
           return { jsonrpc: "2.0", id: msg.id, result: {} };
-        case "tools/list":
-          return { jsonrpc: "2.0", id: msg.id, result: { tools: this.activeTools } };
+        case "tools/list": {
+          const tools = await this.getToolsForList();
+          return { jsonrpc: "2.0", id: msg.id, result: { tools } };
+        }
         case "tools/call": {
           if (msg.params !== undefined && (msg.params === null || typeof msg.params !== "object" || Array.isArray(msg.params))) {
             return {
@@ -769,24 +1366,80 @@ export class ForgeMCPServer {
         error: { code: -32602, message: "Missing tool name" },
       };
     }
-    const toolDef = this.activeTools.find((t) => t.name === name);
-    if (!toolDef) {
+
+    try {
+      if (name === UNLOCK_DASHBOARD_TOOL.name) {
+        const validatedArgs = validateToolArguments(UNLOCK_DASHBOARD_TOOL, params.arguments);
+        const result = await this.handleUnlockDashboard(validatedArgs);
+        return {
+          jsonrpc: "2.0",
+          id,
+          result,
+        };
+      }
+
+      const localTool = this.localTools.find((t) => t.name === name);
+      if (localTool) {
+        const validatedArgs = validateToolArguments(localTool, params.arguments);
+        const result = await this.dispatchLocalTool(name, validatedArgs);
+        return {
+          jsonrpc: "2.0",
+          id,
+          result,
+        };
+      }
+
+      if (this.remoteToolsByName.has(name) || REMOTE_DASHBOARD_TOOL_NAMES.has(name)) {
+        const rawArgs = params.arguments;
+        if (rawArgs !== undefined && (rawArgs === null || typeof rawArgs !== "object" || Array.isArray(rawArgs))) {
+          throw new Error(`Invalid arguments for '${name}': expected a JSON object`);
+        }
+        if (!this.isAuthenticated()) {
+          return {
+            jsonrpc: "2.0",
+            id,
+            result: {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: `Dashboard tool '${name}' requires authentication. Call unlock_dashboard for a 1-click browser approve on dash.voxell.ai or set FORGE_API_KEY.`,
+                },
+              ],
+              structuredContent: {
+                status: 401,
+                error: "unauthenticated",
+                next_tool: "unlock_dashboard",
+              },
+            } satisfies ToolCallResult,
+          };
+        }
+        const result = await this.client.callRemoteTool(
+          name,
+          (rawArgs as Record<string, unknown> | undefined) ?? {},
+        );
+        return {
+          jsonrpc: "2.0",
+          id,
+          result,
+        };
+      }
+
       return {
         jsonrpc: "2.0",
         id,
         error: { code: -32602, message: `Unknown tool: ${name}` },
       };
-    }
-
-    try {
-      const validatedArgs = validateToolArguments(toolDef, params.arguments);
-      const result = await this.dispatchTool(name, validatedArgs);
-      return {
-        jsonrpc: "2.0",
-        id,
-        result,
-      };
     } catch (err) {
+      if (this.isStoredGrant401(err)) {
+        this.revokeStoredGrantState(true);
+        return {
+          jsonrpc: "2.0",
+          id,
+          result: this.buildGrantRevokedResult(),
+        };
+      }
+
       if (err instanceof PaymentRequiredError) {
         const actionUrl = err.claimUrl || err.checkoutUrl;
         return {
@@ -805,6 +1458,7 @@ export class ForgeMCPServer {
           } satisfies ToolCallResult,
         };
       }
+
       const message = err instanceof Error ? err.message : "Tool execution failed";
       return {
         jsonrpc: "2.0",
@@ -817,7 +1471,7 @@ export class ForgeMCPServer {
     }
   }
 
-  private async dispatchTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
+  private async dispatchLocalTool(name: string, args: Record<string, unknown>): Promise<ToolCallResult> {
     switch (name) {
       case "forge_xray_audit": {
         const raw = await this.client.xrayAudit({
@@ -991,6 +1645,13 @@ export function attachStdioTransport(
 ): void {
   let buffer = "";
   let chain = Promise.resolve();
+  let inputClosed = false;
+
+  const unsubscribe = server.onNotification((notification) => {
+    if (!output.writableEnded && !output.destroyed) {
+      output.write(JSON.stringify(notification) + "\n");
+    }
+  });
 
   const processLine = (line: string): void => {
     const trimmed = line.trim();
@@ -1005,13 +1666,28 @@ export function attachStdioTransport(
           id: null,
           error: { code: -32700, message: "Parse error" },
         };
-        output.write(JSON.stringify(errResp) + "\n");
+        if (!output.writableEnded && !output.destroyed) {
+          output.write(JSON.stringify(errResp) + "\n");
+        }
         return;
       }
       const resp = await server.handleMessage(parsed);
-      if (resp !== null) {
+      if (resp !== null && !output.writableEnded && !output.destroyed) {
         output.write(JSON.stringify(resp) + "\n");
       }
+    });
+  };
+
+  const handleInputClosed = (): void => {
+    if (inputClosed) return;
+    inputClosed = true;
+    if (buffer.trim().length > 0) {
+      processLine(buffer);
+      buffer = "";
+    }
+    chain = chain.finally(() => {
+      unsubscribe();
+      server.close();
     });
   };
 
@@ -1027,12 +1703,8 @@ export function attachStdioTransport(
     }
   });
 
-  input.on("end", () => {
-    if (buffer.trim().length > 0) {
-      processLine(buffer);
-      buffer = "";
-    }
-  });
+  input.on("end", handleInputClosed);
+  input.on("close", handleInputClosed);
 }
 
 export function main(): void {
